@@ -157,6 +157,13 @@ function secretOf(auth: VoiceAuth | undefined): string | null {
 /** The worker's own id for one POST: the call's id with a random suffix, so a second placeCall is a second worker call. */
 const workerCallId = (callId: string) => `${callId.replace(/[^A-Za-z0-9_.-]/g, '-').slice(0, 100) || 'call'}.${randomBytes(6).toString('hex')}`;
 
+/** The SIP login the worker sends to the trunk (#1608): the provider's own SIP login, else the one set beside its API key, else none. */
+export function sipLoginOf(tel: CallEngineDeps['telephony']): { kind: 'none' } | { kind: 'sip_login'; username: string; password: string } {
+  const login = tel.auth.kind === 'sip_login' ? tel.auth : tel.sipLogin;
+  if (!login || login.username === '' || login.password.wiped) return { kind: 'none' };
+  return { kind: 'sip_login', username: login.username, password: login.password.expose((b) => b.toString('utf8')) };
+}
+
 @Injectable()
 export class LiveKitCallEngineProvider implements CallEngineProvider {
   readonly id = LIVEKIT_ENGINE_ID;
@@ -345,7 +352,8 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
         callerNumber: tel.config.callerNumber,
         region: tel.config.region,
         // Only a SIP login is the worker's business; an API key of the telephony provider never leaves the console.
-        auth: tel.auth.kind === 'sip_login' ? { kind: 'sip_login', username: tel.auth.username, password: tel.auth.password.expose((b) => b.toString('utf8')) } : { kind: 'none' },
+        // A SIP login set for the provider (#1608) comes first: Telnyx authenticates LiveKit Cloud only by a credentials connection.
+        auth: sipLoginOf(tel),
       },
       model: {
         provider: deps.voiceModel.config.provider,

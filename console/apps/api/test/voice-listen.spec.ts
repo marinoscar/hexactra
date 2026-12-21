@@ -92,7 +92,7 @@ describe('CallJoin: Listen in', () => {
 
 describe("the fake engine's listen access plays the worker", () => {
   const deps = (signal = new AbortController().signal) => ({
-    telephony: { provider: 'fake_telephony', config: { trunkAddress: 'x', loginRef: 'x', callerNumber: '+15555550100', region: null }, auth: conformanceAuth('api_key') },
+    telephony: { provider: 'fake_telephony', config: { trunkAddress: 'x', loginRef: 'x', callerNumber: '+15555550100', region: null, sipUsername: null }, auth: conformanceAuth('api_key') },
     voiceModel: { provider: 'fake_voice_model', config: { provider: 'fake_voice_model', kind: 'speech_to_speech' as const, model: 'm', voice: null, language: 'en' as const }, auth: conformanceAuth('api_key') },
     auth: conformanceAuth('api_key'),
     signal,

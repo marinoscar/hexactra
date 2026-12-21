@@ -111,13 +111,34 @@ export function voiceModelErrorKind(e: unknown): 'logger' | 'auth' | 'network' |
   return 'other';
 }
 
-/** How a failed dial ended, from its SIP status. */
-function dialEnd(e: unknown): 'busy' | 'no_answer' | 'failed' | 'lost' {
+/**
+ * A "not answered" status that comes back sooner than this never rang a phone: the provider refused or could not route the call
+ * (an unauthenticated trunk answers 480 or 408 in a second or two). It is reported as a refusal with its status (#1608).
+ */
+export const NEVER_RANG_MS = 6_000;
+
+/** How a failed dial ended, from its SIP status and how long it took. */
+export function dialEnd(e: unknown, elapsedMs = Number.POSITIVE_INFINITY): 'busy' | 'no_answer' | 'failed' | 'lost' {
   if (!(e instanceof SipCallError)) return 'lost';
   const code = e.sipStatusCode;
   if (code === 486 || code === 600) return 'busy';
-  if (code === 408 || code === 480 || code === 487) return 'no_answer';
+  if (code === 408 || code === 480 || code === 487) return elapsedMs < NEVER_RANG_MS && code !== 487 ? 'failed' : 'no_answer';
   return typeof code === 'number' ? 'failed' : 'lost';
+}
+
+/**
+ * Headers the trunk needs on the INVITE (#1608). Telnyx: `X-Telnyx-Username` set to the SIP user name, so Telnyx answers the INVITE
+ * with a login challenge for that connection instead of matching it by address (Telnyx's and LiveKit's own guides). Not a secret.
+ */
+export function trunkHeaders(t: { provider: string; auth: { kind: 'none' } | { kind: 'sip_login'; username: string } }): Record<string, string> | undefined {
+  if (t.provider === 'telnyx' && t.auth.kind === 'sip_login') return { 'X-Telnyx-Username': t.auth.username };
+  return undefined;
+}
+
+/** What the console is told about a failed dial: the refusal and its SIP status (the worker's own log keeps the status of any end). */
+export function dialEndDetail(how: ReturnType<typeof dialEnd>, e: unknown): EndDetail | undefined {
+  const sipStatus = e instanceof SipCallError && typeof e.sipStatusCode === 'number' && e.sipStatusCode >= 100 && e.sipStatusCode <= 699 ? e.sipStatusCode : undefined;
+  return how === 'failed' ? { failure: 'sip_refused', ...(sipStatus ? { sipStatus } : {}) } : undefined;
 }
 
 export class LiveKitMedia implements MediaAdapter {
@@ -242,11 +263,13 @@ export class LiveKitMedia implements MediaAdapter {
       hostname: req.telephony.trunkAddress,
       ...(req.telephony.auth.kind === 'sip_login' ? { authUsername: req.telephony.auth.username, authPassword: req.telephony.auth.password } : {}),
     };
+    const headers = trunkHeaders(req.telephony);
     const dialOne = (number: string, identity: string, ringMs: number) =>
-      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(ringMs / 1000), playDialtone: false }, trunk as never);
+      sip.createSipParticipant('', number, roomName, { fromNumber: req.telephony.callerNumber, participantIdentity: identity, waitUntilAnswered: true, ringingTimeout: Math.ceil(ringMs / 1000), playDialtone: false, ...(headers ? { headers } : {}) }, trunk as never);
 
     // THE dial. Never retried.
     events.ringing();
+    const dialledAt = Date.now();
     const answeredAt = { t: 0 };
     void dialOne(req.to, CALLEE, req.ringTimeoutMs).then(
       () => {
@@ -267,10 +290,10 @@ export class LiveKitMedia implements MediaAdapter {
         })();
       },
       (e: unknown) => {
-        const how = dialEnd(e);
-        this.logger.log('warn', 'sip_dial_ended', { how, ...errorFacts(e) });
-        const sipStatus = e instanceof SipCallError && typeof e.sipStatusCode === 'number' ? e.sipStatusCode : undefined;
-        close(how, how === 'failed' ? { failure: 'sip_refused', ...(sipStatus ? { sipStatus } : {}) } : undefined);
+        const elapsedMs = Date.now() - dialledAt;
+        const how = dialEnd(e, elapsedMs);
+        this.logger.log('warn', 'sip_dial_ended', { how, ms: elapsedMs, login: req.telephony.auth.kind === 'sip_login', ...errorFacts(e) });
+        close(how, dialEndDetail(how, e));
       },
     );
     const usage = setInterval(() => {

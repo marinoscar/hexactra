@@ -182,7 +182,7 @@ describe('the worker item owner_joined', () => {
 
 describe("the fake engine's Join plays the worker", () => {
   const deps = (inCall: Record<string, unknown>) => ({
-    telephony: { provider: 'fake_telephony', config: { trunkAddress: 'x', loginRef: 'x', callerNumber: '+15555550100', region: null }, auth: conformanceAuth('api_key') },
+    telephony: { provider: 'fake_telephony', config: { trunkAddress: 'x', loginRef: 'x', callerNumber: '+15555550100', region: null, sipUsername: null }, auth: conformanceAuth('api_key') },
     voiceModel: { provider: 'fake_voice_model', config: { provider: 'fake_voice_model', kind: 'speech_to_speech' as const, model: 'm', voice: null, language: 'en' as const }, auth: conformanceAuth('api_key') },
     auth: conformanceAuth('api_key'),
     signal: new AbortController().signal,

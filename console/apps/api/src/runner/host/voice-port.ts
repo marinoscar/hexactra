@@ -26,6 +26,7 @@ import { callNumberHash } from '../../voice/calls/call-number';
 import type { CallBrief as EngineBrief, CallHandle } from '../../voice/engine/call-engine-provider';
 import type { CallSpeaker } from '../../voice/voice.events';
 import { isVoiceError, toVoiceError, type VoiceErrorCode } from '../../voice/voice.errors';
+import { SIP_PASSWORD_SUFFIX } from '../../voice/telephony/telephony-provider';
 import { wipeVoiceAuth, type VoiceAuth, type VoiceProviderKind } from '../../voice/voice.auth';
 import type { VoiceProviderCommon } from '../../voice/voice.provider';
 import { readRunInputs, type InputSource } from '../../tasks/task-params.schemas';
@@ -215,6 +216,21 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
     } catch (e) {
       throw toolErrorOf(toVoiceError(e).code);
     }
+    // The trunk's SIP login (#1608): the user name is the provider's setting, the password its second credential. Without the
+    // password the call goes out without a login (the trunk may accept the engine by address), and the step's refusal names it.
+    let sipLogin: Extract<VoiceAuth, { kind: 'sip_login' }> | undefined;
+    if (dial.sipUsername && tel.sipPassword) {
+      let password;
+      try {
+        password = await v.credentials.resolve('telephony', `${tel.id}${SIP_PASSWORD_SUFFIX}`, who);
+      } catch {
+        throw new VoiceToolError('UNAVAILABLE');
+      }
+      if (password) {
+        sipLogin = { kind: 'sip_login', username: dial.sipUsername, password };
+        auths.push(sipLogin);
+      }
+    }
     // Stop before anything was dialled: nothing is placed (the tool reads the owner's Stop).
     if (signal.aborted) throw new Error('stopped before dialling');
     // The prices are read once, before the call: the console prices the seconds the engine reports without a price (E64.25).
@@ -249,7 +265,7 @@ async function place(v: RunVoiceDeps, c: PortContext, brief: CallBrief, signal: 
     let handle: CallHandle;
     try {
       handle = await engine.placeCall(engineBrief, {
-        telephony: { provider: tel.id, config: dial, auth: telAuth },
+        telephony: { provider: tel.id, config: dial, auth: telAuth, ...(sipLogin ? { sipLogin } : {}) },
         voiceModel: { provider: model.id, config: session, auth: modelAuth },
         auth: engineAuth,
         signal,

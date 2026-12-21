@@ -74,7 +74,11 @@ export interface InCallHooks {
 
 /** What the engine needs from the other two providers, resolved on the server at the moment of the call. The caller wipes every secret after. */
 export interface CallEngineDeps {
-  telephony: { provider: string; config: TelephonyDialConfig; auth: VoiceAuth };
+  /**
+   * `sipLogin`: the trunk's SIP user name and password (#1608) when the telephony provider has one set (`config.sipUsername` and its
+   * SIP password credential). Only the engine reads it, and only to log in to the trunk.
+   */
+  telephony: { provider: string; config: TelephonyDialConfig; auth: VoiceAuth; sipLogin?: Extract<VoiceAuth, { kind: 'sip_login' }> };
   voiceModel: { provider: string; config: VoiceSessionConfig; auth: VoiceAuth };
   /** The engine's own credential. */
   auth: VoiceAuth;

@@ -19,6 +19,10 @@ export interface AdminVoiceProviderCardProps {
   onTest: () => void;
   onSaveKey: (v: string) => Promise<boolean>;
   onRemoveKey: () => Promise<void>;
+  /** The SIP password's stored state, and its save and remove (#1608); only for a provider with `sipPassword`. */
+  sipCredential?: ServiceCredential | undefined;
+  onSaveSipPassword?: (v: string) => Promise<boolean>;
+  onRemoveSipPassword?: () => Promise<void>;
 }
 
 const costText = (v: string): number | null | 'bad' => (v.trim() === '' ? null : /^\d+(\.\d+)?$/.test(v.trim()) && Number(v) <= 10 ? Number(v) : 'bad');
@@ -35,7 +39,7 @@ function fieldOk(pattern: string, maxLength: number, v: string): boolean {
   }
 }
 
-export function AdminVoiceProviderCard({ provider: p, credential, canWrite, busy, onSave, onTest, onSaveKey, onRemoveKey }: AdminVoiceProviderCardProps) {
+export function AdminVoiceProviderCard({ provider: p, credential, canWrite, busy, onSave, onTest, onSaveKey, onRemoveKey, sipCredential, onSaveSipPassword, onRemoveSipPassword }: AdminVoiceProviderCardProps) {
   const initial = () => ({ cost: p.costPerMinuteUsd === null ? '' : String(p.costPerMinuteUsd), ...Object.fromEntries(p.fields.map((f) => [f.name, f.value ?? ''])) });
   const [values, setValues] = useState<Record<string, string>>(initial);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refill when the saved provider changes
@@ -119,6 +123,19 @@ export function AdminVoiceProviderCard({ provider: p, credential, canWrite, busy
             disabled={!canWrite}
             onSave={onSaveKey}
             onRemove={onRemoveKey}
+          />
+        )}
+        {p.sipPassword && onSaveSipPassword && onRemoveSipPassword && (
+          <KeyField
+            label={p.sipPassword.label}
+            help={p.sipPassword.help}
+            hasKey={sipCredential?.tiers.system.set === true}
+            setAt={sipCredential?.tiers.system.setAt ?? null}
+            kept={keptWords(sipCredential?.binding)}
+            busy={busy === `sip:${p.kind}:${p.id}`}
+            disabled={!canWrite}
+            onSave={onSaveSipPassword}
+            onRemove={onRemoveSipPassword}
           />
         )}
       </Stack>

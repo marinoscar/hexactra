@@ -152,6 +152,20 @@ export function AdminVoicePage() {
                       if (p.keyRef) await action.run(`key:${p.kind}:${p.id}`, () => removeVoiceKey(api, p.keyRef!));
                       await load();
                     }}
+                    {...(p.sipPassword
+                      ? {
+                          sipCredential: creds.find((c) => c.name === p.sipPassword!.ref.name),
+                          onSaveSipPassword: async (v: string) => {
+                            const ok = await action.run(`sip:${p.kind}:${p.id}`, async () => (await saveVoiceKey(api, p.sipPassword!.ref, v), true));
+                            await load();
+                            return ok === true;
+                          },
+                          onRemoveSipPassword: async () => {
+                            await action.run(`sip:${p.kind}:${p.id}`, () => removeVoiceKey(api, p.sipPassword!.ref));
+                            await load();
+                          },
+                        }
+                      : {})}
                   />
                 ))}
               </Stack>

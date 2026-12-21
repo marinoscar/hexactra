@@ -52,9 +52,18 @@ describe('TelnyxTelephonyProvider.dialConfig', () => {
   it('returns data only: the trunk, the stored name of the key, the caller number and the region', async () => {
     const { p, http } = setup({ region: 'us-east' });
     const c = await p.dialConfig(keyAuth());
-    expect(c).toEqual({ trunkAddress: TELNYX_SIP_HOST, loginRef: 'voice.telephony_telnyx', callerNumber: FAKE_TELNYX_NUMBER, region: 'us-east' });
+    expect(c).toEqual({ trunkAddress: TELNYX_SIP_HOST, loginRef: 'voice.telephony_telnyx', callerNumber: FAKE_TELNYX_NUMBER, region: 'us-east', sipUsername: null });
     expect(JSON.stringify(c)).not.toContain(KEY);
     expect(http.requests).toEqual([]); // no network for a dial configuration
+  });
+
+  it('carries the SIP user name the administrator set (#1608), never a malformed one; declares the SIP password field', async () => {
+    const { p } = setup({ sipUsername: 'hexactra-livekit' });
+    expect((await p.dialConfig(keyAuth())).sipUsername).toBe('hexactra-livekit');
+    expect(await p.sipUsername()).toBe('hexactra-livekit');
+    expect((await setup({ sipUsername: 'bad name!' }).p.dialConfig(keyAuth())).sipUsername).toBeNull();
+    expect(p.sipPassword.label).toBe('The SIP password');
+    expect(p.settingFields.map((f) => f.name)).toContain('sipUsername');
   });
 
   it('uses the administrator\'s SIP address and ignores a malformed one or a malformed region', async () => {
