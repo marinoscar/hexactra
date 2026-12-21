@@ -28,6 +28,21 @@ run ends ──► one result message in the thread
 - **The chat's title (E55.3, #1096).** The first message names a chat at once, cut to 80 characters, as before. A queue job (`chat.title.write`) then replaces that name with a few words from your **title model** (Settings → How the agent runs → Helper models; your default model when none is picked), under the AI feature `chat_title`. It replaces only the first name: a chat you renamed, or created with a title, keeps yours, also when you rename it while the model answers. The model reads the first message with sensitive values masked, and nothing else; its answer is masked again. The open chat shows the new title without a reload (the stream's `chat` event). **Write a short title for each chat** on the Helper models page switches it off (`aiHelpers.chatTitles`); off, or when the model fails, the chat keeps its first name. A title is a label: the chat's turns never read it. A task builder's conversation is not named this way.
 - **The model is your default AI model**, chosen under Settings → AI Keys (`/settings/ai`) → *Default model* from the models an administrator enabled (Administration → AI Models). The chat (`chat_orchestrator`) and the [task builder](task-builder.md) (`task_builder`) both use it. One exception: the task draft the chat writes, like the task builder and Improve this task, uses the **task model** when you picked one under Settings → How the agent runs → **Helper models** (`/settings/helper-models`) (E55.1, #1094). With no default chosen and a single configured provider, that provider is used; otherwise the thread says no model is selected. Task runs are different: their models come from the agent policy's tiers.
 
+## The composer (#1603)
+
+The composer is one pill at every width: **+**, the message field and **Send**. The field grows with the text (up to eight lines) and **+** and **Send** stay on its last line.
+
+- **+** opens a menu above it:
+  - **Camera** and **Photos** (phone only), then **Files** (**Attach a file** from a tablet up): each adds files to the message.
+  - **Agent policy** and **Machine**, each with its current value on the right ("Balanced", "Any").
+  - **All chat settings**: sites, purchases, saved logins, accounts.
+- **The dot on +.** A small dot on **+** means the next run will not run as a new chat would: a policy or a machine was chosen, or one of the chat's settings differs from a new chat's (a site list, no question before a purchase, video recording, saved cards). The menu marks which row: the value is tinted with the same dot, and **All chat settings** gets a dot of its own. Nothing else about the settings is drawn in the composer. Attached files never light the dot.
+- **Back to defaults** appears at the end of the menu when the policy or the machine is not the default, and puts both back in one change.
+- **Attached files** sit in a tray inside the pill, above the text, in one row that scrolls sideways: a picture as a small thumbnail, another file as a chip with its name and size. Each has a remove button (or cancels its upload while it goes up). Send waits while a file is still going up.
+- **On a new chat** the examples sit as a row of cards just above the composer until you type or attach something; a card puts its whole prompt in the field.
+
+Choosing a policy or a machine on an open chat saves it at once (`PATCH /api/chats/:id`). On a new chat the choice is kept on the page and sent with the request that creates the chat; a value put back to its default is not sent.
+
 ## The thread
 
 The page follows one event stream, `GET /api/chats/:id/stream` (server-sent events; reconnect with `afterSeq`):
@@ -166,7 +181,7 @@ The chat knows your saved tasks and uses one when it fits, without you saying "t
 
 ## Files in a chat (E57.6)
 
-The paperclip in the composer attaches a file to your next message: it is uploaded to your agent storage (the Files page shows it), and the message carries it when you send. Send waits while a file is still going up. You can drop a file on the composer instead. At most 10 files per message; a file is deleted after a day like any other file.
+**+** → **Files** (**Camera** or **Photos** on a phone, **Attach a file** on a larger screen) attaches a file to your next message: it is uploaded to your agent storage (the Files page shows it), and the message carries it when you send. Send waits while a file is still going up. You can drop a file on the composer instead. At most 10 files per message; a file is deleted after a day like any other file.
 
 The chat's AI cannot open a file. It reads a line that names each attached file by its handle, name, type and size, marked as data, and puts the handle in the goal of the job it starts ("Upload file_ab12cd34ef to the vendor portal"). The agent that does the job is given the same files and has the file tools. For a saved task with a file parameter, the chat passes the handle as that value. A file's name is data: it cannot change what the chat was asked to do, the sites a job may visit or what needs your confirmation. A message shows its files as chips; one that was deleted since reads "File deleted". Details: [files.md](files.md#giving-the-agent-a-file).
 

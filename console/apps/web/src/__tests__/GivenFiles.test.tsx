@@ -86,8 +86,8 @@ class FakeXhr {
     this.onload?.();
   }
 }
-const picked = (name: string, size = 2048) => {
-  const f = new File(['x'], name, { type: 'application/pdf' });
+const picked = (name: string, size = 2048, type = 'application/pdf') => {
+  const f = new File(['x'], name, { type });
   Object.defineProperty(f, 'size', { value: size });
   return f;
 };
@@ -166,12 +166,32 @@ function mountChat({ entry = `/chat/${CHAT_ID}`, permissions = [...CHAT_PERMS, .
 }
 const composer = () => screen.getByRole('textbox', { name: 'Message' });
 const type = (text: string) => fireEvent.change(composer(), { target: { value: text } });
+/** Open the composer's "+" menu (#1603) and find a row of it, or null when it is not offered. */
+const optionsRow = async (name: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: /^Chat options/ }));
+  const menu = await screen.findByRole('menu', { name: 'Chat options' });
+  return within(menu).queryByRole('menuitem', { name });
+};
+const closeOptions = () => fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat options' }), { key: 'Escape' });
+/** Attach through "+" → "Attach a file" on a desktop width, the way the owner does. */
+const attachRow = async () => {
+  const row = await waitFor(async () => {
+    const found = await optionsRow('Attach a file');
+    if (!found) {
+      closeOptions();
+      throw new Error('no attach row yet');
+    }
+    return found;
+  });
+  return row;
+};
 
 describe('attaching a file in the chat', () => {
   it('uploads the picked file, holds Send until it is stored, and sends its id with the message', async () => {
     const host = mountChat();
-    const attach = await screen.findByRole('button', { name: 'Attach a file' });
-    expect(attach).toBeEnabled();
+    const attach = await attachRow();
+    expect(attach).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(attach);
     type('Upload this to the portal');
     pick(null, picked('invoice.pdf'));
     const xhr = await upload();
@@ -204,13 +224,14 @@ describe('attaching a file in the chat', () => {
 
   it('a file removed before sending is not sent, and a failed upload says why in plain words', async () => {
     const host = mountChat();
-    await screen.findByRole('button', { name: 'Attach a file' });
+    await attachRow();
+    closeOptions();
     pick(null, picked('invoice.pdf'), picked('huge.zip', 600 * MB));
     // Too large is refused here, never sent.
     expect(await screen.findByText('This file is too large. The largest file the agent can hold is 500 MB.')).toBeInTheDocument();
     (await upload()).answer(201, { data: stored() });
     await screen.findByText(/^Added/);
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss invoice.pdf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove invoice.pdf' }));
     type('Never mind the file');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(sent(host, 'POST', `/chats/${CHAT_ID}/messages`)).toHaveLength(1));
@@ -220,7 +241,8 @@ describe('attaching a file in the chat', () => {
 
   it('the first message of a new chat carries its files too', async () => {
     const host = mountChat({ entry: '/chat/new' });
-    await screen.findByRole('button', { name: 'Attach a file' });
+    await attachRow();
+    closeOptions();
     pick(null, picked('invoice.pdf'));
     (await upload()).answer(201, { data: stored() });
     await screen.findByText(/^Added/);
@@ -233,19 +255,20 @@ describe('attaching a file in the chat', () => {
   it('has no attach button without the permission to add files, or while files are switched off, and asks the server nothing then', async () => {
     const without = mountChat({ permissions: CHAT_PERMS });
     await screen.findByRole('textbox', { name: 'Message' });
-    expect(screen.queryByRole('button', { name: 'Attach a file' })).not.toBeInTheDocument();
+    expect(await optionsRow('Attach a file')).toBeNull();
     expect(sent(without, 'GET', '/files/usage')).toHaveLength(0);
   });
 
   it('hides the attach button while files are switched off', async () => {
     const host = mountChat({ usage: { enabled: false } });
     await waitFor(() => expect(sent(host, 'GET', '/files/usage')).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Attach a file' })).not.toBeInTheDocument());
+    expect(await optionsRow('Attach a file')).toBeNull();
   });
 
   it(`takes at most ${MAX_GIVEN_FILES} files and says how many were left out`, async () => {
     mountChat();
-    await screen.findByRole('button', { name: 'Attach a file' });
+    await attachRow();
+    closeOptions();
     pick(null, ...Array.from({ length: MAX_GIVEN_FILES + 2 }, (_, i) => picked(`f${i}.pdf`)));
     expect(await screen.findByText(`At most ${MAX_GIVEN_FILES} files at once. 2 files were left out.`)).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Files attached to your message' })).getAllByRole('listitem')).toHaveLength(MAX_GIVEN_FILES);
@@ -267,11 +290,54 @@ describe('attaching a file in the chat', () => {
     expect(screen.getAllByRole('list', { name: 'Attached files' })).toHaveLength(1);
   });
 
-  it('fits a phone: the attach button is a 44 px target in the composer toolbar', async () => {
+  it('on a phone, "+" offers Camera, Photos and Files; the camera opens the device camera', async () => {
     mountChat({ width: 360 });
-    const attach = await screen.findByRole('button', { name: 'Attach a file' });
-    expect(attach).toHaveStyle({ width: '44px', height: '44px' });
-    expect(within(screen.getByRole('form', { name: 'Send a message' })).getByRole('button', { name: 'Attach a file' })).toBe(attach);
+    await waitFor(async () => {
+      if (!(await optionsRow('Camera'))) {
+        closeOptions();
+        throw new Error('no camera row yet');
+      }
+    });
+    const menu = screen.getByRole('menu', { name: 'Chat options' });
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(expect.arrayContaining(['Camera', 'Photos', 'Files']));
+    expect(within(menu).queryByRole('menuitem', { name: 'Attach a file' })).not.toBeInTheDocument();
+    const camera = screen.getByTestId('camera-picker-input');
+    expect(camera).toHaveAttribute('capture', 'environment');
+    expect(camera).toHaveAttribute('accept', 'image/*');
+    expect(screen.getByTestId('photos-picker-input')).toHaveAttribute('accept', 'image/*');
+    expect(screen.getByTestId('photos-picker-input')).not.toHaveAttribute('capture');
+    const click = vi.spyOn(camera, 'click');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Camera' }));
+    expect(click).toHaveBeenCalled();
+    // Photos and the camera feed the same files as Files does.
+    fireEvent.change(camera, { target: { files: [picked('meter.jpg', 4096, 'image/jpeg')] } });
+    const tray = await screen.findByRole('list', { name: 'Files attached to your message' });
+    expect(within(tray).getByRole('img', { name: 'meter.jpg' })).toBeInTheDocument();
+  });
+
+  it('on a desktop, "+" offers "Attach a file" only', async () => {
+    mountChat();
+    const row = await attachRow();
+    const menu = screen.getByRole('menu', { name: 'Chat options' });
+    expect(row).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Camera' })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Photos' })).not.toBeInTheDocument();
+  });
+
+  it('shows an image as a thumbnail and another file as a chip in the tray inside the pill; attachments never light the dot', async () => {
+    mountChat();
+    await attachRow();
+    closeOptions();
+    pick(null, picked('meter.png', 4096, 'image/png'), picked('bill.pdf'));
+    const tray = await screen.findByRole('list', { name: 'Files attached to your message' });
+    expect(within(screen.getByRole('form', { name: 'Send a message' })).getByRole('list', { name: 'Files attached to your message' })).toBe(tray);
+    expect(within(tray).getByRole('img', { name: 'meter.png' })).toBeInTheDocument();
+    expect(within(tray).getByText('bill.pdf')).toBeInTheDocument();
+    expect(within(tray).getByRole('button', { name: 'Cancel the upload of meter.png' })).toBeInTheDocument();
+    (await upload()).answer(201, { data: stored() });
+    expect(await within(tray).findByRole('button', { name: 'Remove meter.png' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chat options' })).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-options-dot')).not.toBeInTheDocument();
   });
 });
 

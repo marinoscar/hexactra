@@ -134,7 +134,8 @@ describe('the pickers offer only the policies that are on (#1453)', () => {
         </MemoryRouter>
       </PlatformHostProvider>,
     );
-    fireEvent.click(await screen.findByRole('button', { name: /^Agent policy: Economy/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Chat options/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Agent policy\s*Economy/ }));
     const list = await screen.findByRole('list', { name: 'Agent policy' });
     await waitFor(() => expect(within(list).getByText('Economy (off)')).toBeInTheDocument());
     expect(within(list).getByText('Thorough')).toBeInTheDocument();
