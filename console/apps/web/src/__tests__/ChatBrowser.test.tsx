@@ -31,7 +31,7 @@ vi.mock('../live', () => ({
   },
 }));
 
-import { browserStatusLine } from '../components/ChatBrowser';
+import { browserStatusLine, isCallRun } from '../components/ChatBrowser';
 import { ChatPage } from '../pages/ChatPage';
 import type { Chat, ChatDetail, ChatMessage, ChatRun } from '../types/chat';
 import { ConfirmProvider, ToastHost, dismissToast } from '../ui';
@@ -155,6 +155,30 @@ describe('the Browser card', () => {
     // Once the run opens one, it is the Browser card again.
     runEvent({ hasBrowser: true });
     expect(await card()).toBeInTheDocument();
+  });
+
+  it('a run on a phone call (E64.38) is a "Phone call" card with a phone, not a browser', async () => {
+    mount();
+    await card();
+    runEvent({ hasBrowser: false, hasCall: true, status: 'running', activity: { phase: 'acting', action: 'phone_call', startedAt: new Date().toISOString() } });
+    const call = await screen.findByRole('article', { name: 'Phone call run' });
+    expect(within(call).getByText('Phone call')).toBeInTheDocument();
+    expect(within(call).getByTestId('run-icon-phone')).toBeInTheDocument();
+    expect(within(call).queryByTestId('run-icon-browser')).toBeNull();
+    expect(within(call).queryByRole('button', { name: 'Open browser' })).toBeNull();
+    expect(within(call).getByRole('status')).toHaveTextContent('On a phone call');
+  });
+
+  it('tells a call run from a browser run', () => {
+    const at = new Date().toISOString();
+    expect(isCallRun({ activity: { phase: 'acting', action: 'phone_call', startedAt: at }, hasBrowser: true, hasCall: true })).toBe(true);
+    expect(isCallRun({ activity: null, hasBrowser: false, hasCall: true })).toBe(true);
+    // A run that opened a browser and is not on a call now is a browser run.
+    expect(isCallRun({ activity: null, hasBrowser: true, hasCall: true })).toBe(false);
+    expect(isCallRun({ activity: null, hasBrowser: false, hasCall: false })).toBe(false);
+    // An older console sends neither.
+    expect(isCallRun({ activity: null })).toBe(false);
+    expect(isCallRun(null)).toBe(false);
   });
 
   it('says in words what each live state is', () => {

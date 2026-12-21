@@ -116,6 +116,8 @@ export interface ChatRun {
   usedSavedCards?: { brand: string | null; last4: string | null; merchant: string; currency: string; declaredAmount: string; confirmedAmount: string | null; mismatch: boolean }[];
   /** Whether the run has opened a browser (E41.3): a job done with the owner's accounts alone never does. Absent from an older console. */
   hasBrowser?: boolean;
+  /** Whether the run has placed a phone call (E64.38): its card shows a phone. Absent from an older console. */
+  hasCall?: boolean;
 }
 
 /** A task drafted from a chat (`POST /chats/:id/task-draft`, and the `meta` of a `task_draft` message). */

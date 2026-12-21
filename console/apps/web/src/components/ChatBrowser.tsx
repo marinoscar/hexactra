@@ -1,6 +1,7 @@
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import LanguageIcon from '@mui/icons-material/Language';
+import PhoneInTalkOutlinedIcon from '@mui/icons-material/PhoneInTalkOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Button, IconButton, Link, Paper, Stack, Typography } from '@mui/material';
@@ -26,6 +27,21 @@ import { GoalMarkdown } from '../markdown/GoalMarkdown';
 import type { RunFrame } from './useRunFrame';
 
 const CARD_MAX = { xs: '100%', sm: 440 } as const;
+
+/**
+ * Whether the run is a phone call (E64.38, #1612): on a call now, or it placed
+ * one and never opened a browser. Its card and pane show a phone, not a browser.
+ */
+export function isCallRun(run: Pick<ChatRun, 'activity' | 'hasBrowser' | 'hasCall'> | null | undefined): boolean {
+  if (!run) return false;
+  if (run.activity?.action === 'phone_call') return true;
+  return run.hasCall === true && run.hasBrowser === false;
+}
+
+/** The icon of a run's card and pane: a phone for a call, the globe otherwise. */
+function RunIcon({ call }: { call: boolean }) {
+  return call ? <PhoneInTalkOutlinedIcon color="primary" aria-hidden data-testid="run-icon-phone" /> : <LanguageIcon color="primary" aria-hidden data-testid="run-icon-browser" />;
+}
 
 /** What the Browser card and the pane say the run is doing, in a few words. */
 export function browserStatusLine(run: Pick<ChatRun, 'status' | 'activity' | 'cancelRequested' | 'pauseRequested' | 'hasBrowser'>): string {
@@ -103,11 +119,11 @@ function RunSteps({ runId, live }: { runId: string; live: boolean }) {
   );
 }
 
-function CardShell({ title, status, children, label }: { title: string; status?: ReactNode; children: ReactNode; label: string }) {
+function CardShell({ title, status, children, label, call = false }: { title: string; status?: ReactNode; children: ReactNode; label: string; call?: boolean }) {
   return (
     <Paper variant="outlined" component="article" aria-label={label} sx={{ p: 1.5, width: '100%', maxWidth: CARD_MAX, borderRadius: 3, bgcolor: 'background.paper' }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
-        <LanguageIcon color="primary" aria-hidden />
+        <RunIcon call={call} />
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="subtitle2" component="p">
             {title}
@@ -201,12 +217,13 @@ export function BrowserCard({ message, run, frame, frameHidden, now, paneOpen, o
 
   // A run that has not opened a browser (E41.3): a job done with the owner's accounts. No frame, no browser button; its steps as usual.
   const noBrowser = run?.hasBrowser === false;
-  const title = noBrowser ? 'Job' : 'Browser';
-  const label = noBrowser ? 'Run' : 'Browser run';
+  const call = isCallRun(run);
+  const title = call ? 'Phone call' : noBrowser ? 'Job' : 'Browser';
+  const label = call ? 'Phone call run' : noBrowser ? 'Run' : 'Browser run';
 
   if (!live) {
     return (
-      <CardShell title={title} label={label} status={run ? <StatusChip status={run.status} stopReason={run.stopReason} size="small" /> : undefined}>
+      <CardShell title={title} label={label} call={call} status={run ? <StatusChip status={run.status} stopReason={run.stopReason} size="small" /> : undefined}>
         <UsingTask message={message} />
         {goal}
         <UsedSavedLogins logins={run?.usedSavedLogins} />
@@ -226,6 +243,7 @@ export function BrowserCard({ message, run, frame, frameHidden, now, paneOpen, o
     <CardShell
       title={title}
       label={label}
+      call={call}
       status={
         <Typography variant="body2" color="text.secondary" role="status" aria-live="polite" noWrap>
           {browserStatusLine(run)}
@@ -278,13 +296,14 @@ export interface BrowserPaneProps {
 export function BrowserPane({ run, frame, frameHidden, now, canStop, onStop, onPause, onResume, pausing = false, resuming = false, takeOver, onClose }: BrowserPaneProps) {
   const paused = run.status === 'paused';
   const pauseBusy = isPausing(run, pausing);
+  const call = isCallRun(run);
   return (
-    <Box component="section" aria-label="Browser" sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+    <Box component="section" aria-label={call ? 'Phone call' : 'Browser'} sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, minHeight: 56, borderBottom: 1, borderColor: 'divider', flex: 'none' }}>
-        <LanguageIcon color="primary" aria-hidden />
+        <RunIcon call={call} />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="subtitle2" component="h2">
-            Browser
+            {call ? 'Phone call' : 'Browser'}
           </Typography>
           <Typography variant="caption" color="text.secondary" noWrap component="p" role="status" aria-live="polite">
             {browserStatusLine(run)}
