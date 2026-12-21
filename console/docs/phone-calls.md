@@ -382,6 +382,9 @@ Every fix is on the Voice page or a console update; none is in `.env`.
 | `livekit` `LIVEKIT_UNREACHABLE` | The worker could not reach LiveKit | Check the URL as LiveKit shows it; try again later |
 | `livekit` `WORKER_OUTDATED` | The worker is older than the console | `hexactra deploy update` |
 
+A run that only places calls opens no browser: like a run with connected accounts, it opens one only when the agent first uses a
+browser tool (#1597).
+
 ### Why a call failed
 
 A call that ends `failed` says why: on the call (Runs → the run → Calls), in the `phone_call` step and to the agent (`Why: …`). The

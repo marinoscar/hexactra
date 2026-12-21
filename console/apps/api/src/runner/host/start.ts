@@ -8,6 +8,7 @@ import type { Prisma } from '@prisma/client';
 import { FabricSession, handoffOutcome } from '../fabric-session';
 import type { RunLease } from '../lease';
 import { readAppLimits, readSnapshotConnections, type RunPolicySnapshot, type SnapshotConnection } from '../../policies/policy-snapshot';
+import { readSnapshotVoice } from './voice-availability';
 import { tierHasVision, tierProblem } from '../tier-request';
 import type { QuestionConstraints, QuestionGate, QuestionInputType, QuestionOption, QuestionResponse } from '../../questions/questions.contract';
 import { askedKey } from '../saved-identity';
@@ -356,11 +357,12 @@ export async function startRun(d: HostDeps, runId: string, userId: string, orgId
       sessionId = null;
       await db.run.updateMany({ where: { id: run.id }, data: { sessionId: null } });
     }
-    // A run with connections opens its browser when the first browser tool is called (E39.7): a job that needs only mail, a calendar or
-    // documents never allocates a node. A run with none is a browser job and opens it now, as before. `never` opens none.
+    // A run with connections, or with the phone (#1597), opens its browser when the first browser tool is called (E39.7): a job that needs
+    // only mail, a calendar, documents or a phone call never allocates a node. A run with neither is a browser job and opens it now, as
+    // before (with voice off a run is unchanged). `never` opens none.
     const connections = readSnapshotConnections(snapshot);
     const needsBrowser = readNeedsBrowser(run.task?.needsBrowser);
-    const lazy = needsBrowser === 'never' || (needsBrowser === 'auto' && connections.length > 0);
+    const lazy = needsBrowser === 'never' || (needsBrowser === 'auto' && (connections.length > 0 || readSnapshotVoice(snapshot) !== null));
     if (!sessionId && !lazy) {
       // The session is the owner's when the run may use saved logins, or may save the sign-in the owner types (the fabric gives the typed
       // password to the owner of the sign-in's session only).
