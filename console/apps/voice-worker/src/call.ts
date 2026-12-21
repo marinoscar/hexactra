@@ -54,7 +54,7 @@ import {
   type VoiceLanguage,
 } from './contract';
 import { maskKeypadRuns } from './digits';
-import { soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } from './detect';
+import { soundsLikeGoodbye, soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } from './detect';
 import { assembleInstructions } from './instructions';
 import { CLOSING_LINES, FIXED_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
 import type { Logger } from './log';
@@ -71,11 +71,13 @@ export interface CallTimings {
   sayTimeoutMs: number;
   /** How long the owner's phone rings on a transfer before the agent says the owner will call back (E64.12: 30 s). */
   transferTimeoutMs: number;
+  /** After the agent's goodbye, how long of silence before the worker hangs up itself (#1610). */
+  goodbyeSilenceMs: number;
   link: Partial<ConsoleLinkOptions>;
   recorder?: Partial<RecorderOptions>;
 }
 
-export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, link: {} };
+export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, goodbyeSilenceMs: 6_000, link: {} };
 
 /** The fact a transfer the owner did not answer leaves in the result (E64.12): the owner calls back. */
 export const FOLLOW_UP_REPORT = { key: 'follow_up', value: 'owner to call back' } as const;
@@ -338,7 +340,17 @@ export class CallSession {
       this.emit({ type: 'turn', speaker, text, at: at() });
       return;
     }
+    // The agent's goodbye starts a short wait; the other party speaking cancels it (#1610). The model is told to end the call itself:
+    // this is the safety net when it says goodbye and does not.
+    if (speaker === 'agent' && this.answered && !this.voicemailSeen && soundsLikeGoodbye(text)) {
+      this.clear('goodbye');
+      this.timer('goodbye', this.timings.goodbyeSilenceMs, () => {
+        this.logger.log('info', 'goodbye_hang_up', {});
+        void this.end('completed');
+      });
+    } else if (speaker === 'agent') this.clear('goodbye');
     if (speaker === 'other') {
+      this.clear('goodbye');
       this.otherTurns += 1;
       if (!this.voicemailSeen && this.otherTurns <= 2 && soundsLikeVoicemail(text)) {
         this.emit({ type: 'turn', speaker, text, at: at() });
