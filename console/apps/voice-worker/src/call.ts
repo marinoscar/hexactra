@@ -46,6 +46,7 @@ import {
   type CallEvent,
   type CallOutcome,
   type CallStatus,
+  type EndDetail,
   type EndError,
   type HangUpReason,
   type InCallToolDefinition,
@@ -201,11 +202,11 @@ export class CallSession {
       );
     } catch (e) {
       const d = e instanceof DialError ? e : new DialError(false);
-      this.logger.log('warn', 'dial_failed', { known: d.known, how: d.how });
+      this.logger.log('warn', 'dial_failed', { known: d.known, how: d.how, ...(d.detail ? { failure: d.detail.failure } : {}) });
       if (!d.known) await this.end('unknown', { error: 'OUTCOME_UNKNOWN' });
       else if (d.how === 'busy') await this.end('busy');
       else if (d.how === 'no_answer') await this.end('no_answer');
-      else await this.end('failed', { error: d.how === 'not_configured' ? 'NOT_CONFIGURED' : 'CALL_FAILED' });
+      else await this.end('failed', { error: d.how === 'not_configured' ? 'NOT_CONFIGURED' : 'CALL_FAILED', detail: d.detail ?? (d.how === 'not_configured' ? { failure: 'not_configured' } : undefined) });
       return;
     }
     this.media = media;
@@ -227,7 +228,7 @@ export class CallSession {
         this.emit({ type: 'cost', usd: usd !== null && Number.isFinite(usd) && usd >= 0 ? usd : null, seconds });
       },
       toolCall: (name, args) => this.onTool(name, args),
-      closed: (how) => void this.onClosed(how),
+      closed: (how, detail) => void this.onClosed(how, detail),
     };
   }
 
@@ -394,12 +395,12 @@ export class CallSession {
     await this.end('voicemail');
   }
 
-  private async onClosed(how: MediaClose): Promise<void> {
+  private async onClosed(how: MediaClose, detail?: EndDetail): Promise<void> {
     if (this.ended) return;
     if (how === 'lost') return this.end('unknown', { error: 'OUTCOME_UNKNOWN' });
     if (how === 'busy') return this.end('busy');
     if (how === 'no_answer') return this.end(this.answered ? 'completed' : 'no_answer');
-    if (how === 'failed') return this.end('failed', { error: 'CALL_FAILED' });
+    if (how === 'failed') return this.end('failed', { error: 'CALL_FAILED', ...(detail ? { detail } : {}) });
     if (this.transferred) return this.end('transferred');
     if (this.voicemailSeen) return this.end('voicemail');
     return this.end(this.answered ? 'completed' : 'no_answer');
@@ -602,7 +603,7 @@ export class CallSession {
   }
 
   /** Ends the call once: an optional closing line, the hang-up, then `ended`. */
-  async end(outcome: CallOutcome, opts: { error?: EndError; line?: ClosingLine } = {}): Promise<void> {
+  async end(outcome: CallOutcome, opts: { error?: EndError; line?: ClosingLine; detail?: EndDetail } = {}): Promise<void> {
     if (this.ended) return;
     this.ended = true;
     for (const name of [...this.timers.keys()]) this.clear(name);
@@ -624,7 +625,13 @@ export class CallSession {
     }
     this.status = 'ended';
     this.emit({ type: 'status', status: 'ended', at: at() });
-    this.emit({ type: 'ended', outcome, at: at(), ...(opts.error && (outcome === 'failed' || outcome === 'unknown') ? { error: opts.error } : {}) });
+    this.emit({
+      type: 'ended',
+      outcome,
+      at: at(),
+      ...(opts.error && (outcome === 'failed' || outcome === 'unknown') ? { error: opts.error } : {}),
+      ...(opts.detail && outcome === 'failed' ? { failure: opts.detail.failure, ...(opts.detail.sipStatus ? { sipStatus: opts.detail.sipStatus } : {}) } : {}),
+    });
     this.logger.log('info', 'call_ended', { outcome, by: this.hungUpBy ?? 'call', error: opts.error ? opts.error.toLowerCase() : null });
     for (const b of this.released) b.fill(0);
     this.released = [];

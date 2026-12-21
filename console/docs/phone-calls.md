@@ -382,6 +382,18 @@ Every fix is on the Voice page or a console update; none is in `.env`.
 | `livekit` `LIVEKIT_UNREACHABLE` | The worker could not reach LiveKit | Check the URL as LiveKit shows it; try again later |
 | `livekit` `WORKER_OUTDATED` | The worker is older than the console | `hexactra deploy update` |
 
+### Why a call failed
+
+A call that ends `failed` says why: on the call (Runs → the run → Calls), in the `phone_call` step and to the agent (`Why: …`). The
+reason is one of these (#1595):
+
+| Reason | What it means | What to do |
+|---|---|---|
+| LiveKit refused to create the call | LiveKit refused the room | Check the LiveKit URL, API key and secret (Test LiveKit) |
+| The voice worker could not join LiveKit | The worker could not connect to the room | Check the LiveKit URL, and that the server reaches LiveKit |
+| The voice model session did not start | OpenAI's live session did not open | Check the OpenAI key and the voice model (Test OpenAI) |
+| The phone network refused the call (SIP *n*) | Telnyx answered the dial with an error | 401/407: the SIP connection wants a login; set it to accept LiveKit by IP. 403: allow LiveKit's addresses, give the connection an outbound voice profile, assign the caller number to it. 404/484: check the number. 503: try later |
+
 ### What a call or a page may answer
 
 | Code | Where | What it means |

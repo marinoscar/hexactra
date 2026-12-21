@@ -51,6 +51,20 @@ export type HangUpReason = (typeof HANG_UP_REASONS)[number];
 /** The closed codes an `ended` may carry (a subset of the console's `VOICE_ERROR_CODES`). */
 export const END_ERRORS = ['CALL_FAILED', 'OUTCOME_UNKNOWN', 'LIMIT_REACHED', 'PROVIDER_UNREACHABLE', 'NOT_CONFIGURED'] as const;
 export type EndError = (typeof END_ERRORS)[number];
+/**
+ * Where a call that was not placed, or was refused, failed (#1595): a closed list the console shows the owner, with the SIP status the
+ * phone network answered when there is one. Never a provider's message.
+ *   livekit_room   LiveKit refused to create the call's room        livekit_join  the agent could not join the room
+ *   voice_model    the voice model session did not start           sip_refused   the phone network answered the dial with an error
+ *   not_configured no LiveKit project
+ */
+export const END_FAILURES = ['livekit_room', 'livekit_join', 'voice_model', 'sip_refused', 'not_configured'] as const;
+export type EndFailure = (typeof END_FAILURES)[number];
+export interface EndDetail {
+  failure: EndFailure;
+  /** The SIP status (100-699) for `sip_refused`. */
+  sipStatus?: number;
+}
 export const TURN_TEXT_MAX = 2000;
 
 export type CallEvent =
@@ -58,7 +72,7 @@ export type CallEvent =
   | { type: 'turn'; speaker: CallSpeaker; text: string; at: string }
   /** Usage so far (cumulative). `usd` null: the adapter has no price, and the console prices the seconds (E64.25); never sent as 0. */
   | { type: 'cost'; usd: number | null; seconds: number }
-  | { type: 'ended'; outcome: CallOutcome; at: string; error?: EndError };
+  | { type: 'ended'; outcome: CallOutcome; at: string; error?: EndError; failure?: EndFailure; sipStatus?: number };
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The fixed in-call tool list (the console's `voice-model/in-call-tools.ts`, E64.8): the model gets these five and nothing else.

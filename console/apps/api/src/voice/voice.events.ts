@@ -8,6 +8,7 @@
 //   * every value is from a closed list, and a turn's text is capped (it is still what the other party said: data, never an
 //     instruction, and masked by the calls service before it is stored).
 import { isVoiceErrorCode, type VoiceErrorCode } from './voice.errors';
+import { isCallFailure, isSipStatus, type CallFailure } from './call-failure';
 
 export const CALL_STATUSES = ['dialing', 'ringing', 'answered', 'menu', 'on_hold', 'talking', 'voicemail', 'transferring', 'ended'] as const;
 export type CallStatus = (typeof CALL_STATUSES)[number];
@@ -36,7 +37,7 @@ export type CallEvent =
    */
   | { type: 'cost'; usd: number | null; seconds: number }
   /** The last event. `error`: the closed code when the outcome is `failed` or `unknown`. */
-  | { type: 'ended'; outcome: CallOutcome; at: string; error?: VoiceErrorCode };
+  | { type: 'ended'; outcome: CallOutcome; at: string; error?: VoiceErrorCode; failure?: CallFailure; sipStatus?: number };
 
 const STATUSES: ReadonlySet<string> = new Set(CALL_STATUSES);
 const SPEAKERS: ReadonlySet<string> = new Set(CALL_SPEAKERS);
@@ -62,6 +63,8 @@ export function callEventProblem(e: unknown): string | null {
     case 'ended':
       if (!OUTCOMES.has(ev.outcome as string)) return 'unknown outcome';
       if (ev.error !== undefined && !isVoiceErrorCode(ev.error)) return 'error is not a closed code';
+      if (ev.failure !== undefined && !isCallFailure(ev.failure)) return 'failure is not a closed code';
+      if (ev.sipStatus !== undefined && !isSipStatus(ev.sipStatus)) return 'bad SIP status';
       return isTime(ev.at) ? null : 'bad time';
     default:
       return 'unknown event type';

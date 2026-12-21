@@ -17,6 +17,8 @@ export interface CallResult {
   durationS: number;
   /** At most 4,000 characters, masked by the voice service. */
   transcriptExcerpt: string;
+  /** Why a failed call failed (#1595): the host's fixed sentence for the engine's closed code, at most 300 characters; absent otherwise. */
+  failure?: string;
 }
 
 /** The caps of what the model reads, in characters or entries. */
@@ -88,6 +90,7 @@ export function cleanResult(raw: unknown, mask: (text: string) => string): CallR
     reported,
     durationS: duration,
     transcriptExcerpt: defang(mask(cleanExcerpt(r.transcriptExcerpt, CALL_CAPS.transcriptExcerpt))),
+    ...(outcome === 'failed' && typeof r.failure === 'string' && sanitizeText(r.failure, 300) ? { failure: defang(sanitizeText(r.failure, 300)) } : {}),
   };
 }
 
@@ -115,7 +118,7 @@ export function cleanExcerpt(raw: unknown, max: number): string {
  * `CALL_CLOSE`: the summary, what they reported, the transcript excerpt.
  */
 export function formatCall(result: CallResult, to: string, voicemail: 'hang_up' | 'leave_message'): string {
-  const head = [outcomeLine(result.outcome, to, result.durationS, voicemail), ...(result.callId !== 'unknown' ? [`Call id: ${result.callId}.`] : [])];
+  const head = [outcomeLine(result.outcome, to, result.durationS, voicemail), ...(result.failure ? [`Why: ${result.failure}`] : []), ...(result.callId !== 'unknown' ? [`Call id: ${result.callId}.`] : [])];
   const body: string[] = [];
   if (result.summary) body.push(`Summary: ${result.summary}`);
   const entries = Object.entries(result.reported);

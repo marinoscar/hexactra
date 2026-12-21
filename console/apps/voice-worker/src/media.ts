@@ -2,7 +2,7 @@
 // is LiveKit (`livekit/livekit-media.ts`: SIP outbound through `livekit-server-sdk`, the voice model session through `@livekit/agents`
 // and its OpenAI plugin); the tests and the console's conformance run use `testing/fake-media.ts`. The core holds every rule; an
 // adapter only carries audio and reports what it saw.
-import type { CheckResult, InCallToolDefinition, LiveKitProject, StartCallRequest } from './contract';
+import type { CheckResult, EndDetail, InCallToolDefinition, LiveKitProject, StartCallRequest } from './contract';
 import type { RecordingSink } from './recording';
 
 /** What one dial is given. The instructions were assembled by the core (the fixed rules first); the adapter passes them on unchanged. */
@@ -39,7 +39,7 @@ export interface MediaEvents {
   usage(seconds: number, usd: number | null): void;
   /** The model called an in-call tool. The returned text is what the model reads back. */
   toolCall(name: string, args: unknown): Promise<string>;
-  closed(how: MediaClose): void;
+  closed(how: MediaClose, detail?: EndDetail): void;
 }
 
 /**
@@ -93,6 +93,8 @@ export class DialError extends Error {
   constructor(
     readonly known: boolean,
     readonly how: 'no_answer' | 'busy' | 'failed' | 'not_configured' = 'failed',
+    /** Where it failed (#1595), when known. */
+    readonly detail?: EndDetail,
   ) {
     super(known ? `dial_${how}` : 'dial_unknown');
     this.name = 'DialError';

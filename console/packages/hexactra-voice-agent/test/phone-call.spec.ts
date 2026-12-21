@@ -114,6 +114,16 @@ describe('phone_call: each outcome from the port', () => {
     expect(run.ctx.state.stop).toBeFalsy();
   });
 
+  it('failed: says why, outside the other party\'s words, in the result and the step; only for a failed call (#1595)', async () => {
+    const why = 'The phone network refused the call (SIP 403): the phone provider refused the call.';
+    const run = fakeVoiceRun({ port: fakeVoicePort([{ outcome: 'failed', durationS: 0, failure: why }]) });
+    const text = await call(run);
+    expect(text.split('\n').slice(0, 2)).toEqual(['The call to (•••) •••-0199 failed: it did not connect.', `Why: ${why}`]);
+    expect(steps(run)[0]).toMatchObject({ ok: false, summary: `called (•••) •••-0199: failed (0 s). ${why}` });
+    const ok = fakeVoiceRun({ port: fakeVoicePort([{ outcome: 'completed', durationS: 3, failure: 'ignored' }]) });
+    expect(await call(ok)).not.toContain('Why:');
+  });
+
   it('writes the intent before the port is asked', async () => {
     const run = fakeVoiceRun();
     let seen: unknown[] = [];

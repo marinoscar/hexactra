@@ -115,7 +115,9 @@ export const phoneCall = defineRunnerTool({
     }
     if (result.outcome === 'stopped' || ctx.ports.control.requested) ctx.state.stop = 'cancel';
     const recorded = { ...args, outcome: result.outcome, durationS: Math.round(result.durationS), ...(result.callId !== 'unknown' ? { callId: result.callId } : {}) };
-    await ctx.record('action', 'phone_call', recorded, OK_OUTCOMES.has(result.outcome), `called ${shown}: ${result.outcome} (${Math.round(result.durationS)} s)`, started, undefined, { contentHash: digest(text) }, out.intent);
+    // A failed call says why in its step (#1595): the console's fixed sentence for the worker's closed code.
+    const why = result.failure ? `. ${result.failure}` : '';
+    await ctx.record('action', 'phone_call', recorded, OK_OUTCOMES.has(result.outcome), `called ${shown}: ${result.outcome} (${Math.round(result.durationS)} s)${why}`, started, undefined, { contentHash: digest(text) }, out.intent);
     return text;
   },
 });

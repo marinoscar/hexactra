@@ -136,6 +136,19 @@ describe('hard rule 4: one dial per POST /calls, never retried; an unknown dial 
     expect(h.media.dials).toBe(1);
   });
 
+  it('a call that was not placed says where it failed, and the SIP status when the network refused it (#1595)', async () => {
+    h = await startWorker();
+    h.media.failNextDial(new DialError(true, 'failed', { failure: 'voice_model' }));
+    await h.post('/calls', request());
+    expect(await h.console.waitForEnd()).toMatchObject({ outcome: 'failed', error: 'CALL_FAILED', failure: 'voice_model' });
+    await h.close();
+    h = await startWorker();
+    await h.post('/calls', request());
+    await until(() => h.media.dials === 1);
+    h.media.lastCall.events.closed('failed', { failure: 'sip_refused', sipStatus: 403 });
+    expect(await h.console.waitForEnd()).toMatchObject({ outcome: 'failed', failure: 'sip_refused', sipStatus: 403 });
+  });
+
   it('the same call id is refused afterwards, even once the call ended: nothing is dialled again', async () => {
     h = await startWorker();
     h.media.failNextDial(new DialError(false));
