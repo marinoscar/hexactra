@@ -12,6 +12,7 @@ import { FakeCallEngine } from '../src/voice/testing/fake-call-engine';
 import { FakeTelephony } from '../src/voice/testing/fake-telephony';
 import { FakeVoiceModel } from '../src/voice/testing/fake-voice-model';
 import type { CallEvent } from '../src/voice/voice.events';
+import type { CallEngineDeps } from '../src/voice/engine/call-engine-provider';
 
 const NUMBER = '+15555550199';
 const at = () => new Date().toISOString();
@@ -149,6 +150,26 @@ describe('the VoicePort over the fake providers', () => {
     expect(result.transcriptExcerpt).toBe('Them: Pharmacy, how can I help?\nAgent: Is the order for Pat Doe ready?');
     expect(s.tracker.used().cost).toBeCloseTo(0.05);
     expect(s.keys.length).toBe(3);
+    expect(s.keys.every((k) => k.wiped)).toBe(true);
+  });
+
+  it("a SIP login set beside the telephony key (#1608) reaches the engine, read from the provider's second credential, and is wiped", async () => {
+    const s = setup();
+    const t = s.telephony as unknown as { sipPassword?: unknown; dialConfig: (a: never) => Promise<Record<string, unknown>> };
+    t.sipPassword = { label: 'SIP password', help: '' };
+    const dial = t.dialConfig.bind(s.telephony);
+    t.dialConfig = async (a) => ({ ...(await dial(a)), sipUsername: 'hexactra-livekit' });
+    const asked: string[] = [];
+    const resolve = s.v.credentials.resolve.bind(s.v.credentials);
+    s.v.credentials.resolve = async (kind, id, who) => (asked.push(`${kind}_${id}`), resolve(kind, id, who));
+    let seen: CallEngineDeps['telephony'] | null = null;
+    const place = s.engine.placeCall.bind(s.engine);
+    s.engine.placeCall = async (b, deps) => ((seen = deps.telephony), place(b, deps));
+    s.engine.script([ended('completed')]);
+    await s.port.placeCall(brief(), new AbortController().signal);
+    expect(asked).toContain(`telephony_${s.telephony.id}_sip`);
+    expect(seen!.sipLogin).toMatchObject({ kind: 'sip_login', username: 'hexactra-livekit' });
+    expect(s.keys.length).toBe(4);
     expect(s.keys.every((k) => k.wiped)).toBe(true);
   });
 

@@ -46,10 +46,23 @@ The administrator does steps 1 to 5 once for the console; each owner does step 6
 ### 1. Telnyx: a number and a SIP connection
 
 1. Create a Telnyx account and buy a United States number (Telnyx's portal, Numbers).
-2. Create a **SIP connection** for outgoing calls and assign the number to it. Hexactra dials through `sip.telnyx.com` and sends **no SIP
-   username or password** for Telnyx: configure the connection to accept LiveKit's calls without one (IP authentication with LiveKit
-   Cloud's SIP addresses, as LiveKit's and Telnyx's own guides describe). This step is unverified until the first real call.
-3. Create a Telnyx **API key** (API v2). Hexactra uses it only to check the number (Test); it never sends it to the worker.
+2. Make sure the account can call out: a **paid** account (not trial) with **Level 2 verification** done.
+3. Create an **Outbound Voice Profile** (Real-Time Communications → Voice → Outbound Voice Profiles): allow the United States as a
+   destination, traffic type conversational.
+4. Create a **SIP Connection** of type **FQDN** (Real-Time Communications → Voice → SIP Trunking), as Telnyx's and LiveKit's own guides
+   describe:
+   - **FQDN:** your LiveKit project's SIP URI host (LiveKit Cloud → Project settings → SIP URI, the `….sip.livekit.cloud` part),
+     port 5060.
+   - **Authentication & Routing Configuration → Outbound Calls Authentication:** Authentication Method **Credentials**, with a user
+     name and a password. The call engine logs in with these (#1608) and names the user name in an `X-Telnyx-Username` header, so
+     Telnyx asks for the login instead of matching the call by address.
+   - **Outbound** tab: choose the outbound voice profile.
+5. **My Numbers:** assign your number to this SIP connection.
+
+   Then, on Administration → Voice, Telnyx card: enter the **SIP user name** and the **SIP password** (the Outbound Calls
+   Authentication ones) and the connection's id (digits) in **SIP connection id**, then **Test**: `number` checks the number is on the
+   connection and `sip_login` that both are set.
+6. Create a Telnyx **API key** (API v2). Hexactra uses it only to check the number (Test); it never sends it to the worker.
 
 ### 2. LiveKit: a project
 
@@ -363,6 +376,9 @@ words below are the ones the diagnostics panel prints (from `packages/shared/dia
 | `NUMBER_NOT_FOUND` | The caller number is not on the account | Check it against the numbers bought |
 | `NUMBER_INACTIVE` | The number is not active yet, or suspended | Finish its setup in Telnyx's portal |
 | `NUMBER_NOT_ON_CONNECTION` | The number is not on the SIP connection set | Assign it in Telnyx's portal, or correct the connection id |
+| `SIP_LOGIN_MISSING` (warn) | No SIP user name and password | Set Outbound Calls Authentication to Credentials on the Telnyx SIP connection and enter that user name and password on the Telnyx card |
+| `SIP_PASSWORD_MISSING` | A user name but no password | Enter the connection's password |
+| `SIP_USERNAME_MISSING` | A password but no user name | Enter the connection's user name |
 | `RATE_LIMITED` | Telnyx asked to slow down | Try again in a minute |
 
 ### OpenAI

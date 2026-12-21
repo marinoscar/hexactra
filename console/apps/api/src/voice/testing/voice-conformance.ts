@@ -203,7 +203,7 @@ export const CONFORMANCE_BRIEF: CallBrief = {
 
 function conformanceDeps(p: CallEngineProvider, signal: AbortSignal, auth?: VoiceAuth): CallEngineDeps {
   return {
-    telephony: { provider: p.capabilities?.telephony?.[0] ?? 'conformance', config: { trunkAddress: 'sip.conformance.example.test', loginRef: null, callerNumber: '+15555550100', region: null }, auth: conformanceAuth('api_key') },
+    telephony: { provider: p.capabilities?.telephony?.[0] ?? 'conformance', config: { trunkAddress: 'sip.conformance.example.test', loginRef: null, callerNumber: '+15555550100', region: null, sipUsername: null }, auth: conformanceAuth('api_key') },
     voiceModel: { provider: p.capabilities?.voiceModels?.[0] ?? 'conformance', config: { provider: 'conformance', kind: 'speech_to_speech', model: 'conformance-model', voice: null, language: 'en' }, auth: conformanceAuth('api_key') },
     auth: auth ?? conformanceAuth(p.credential),
     signal,

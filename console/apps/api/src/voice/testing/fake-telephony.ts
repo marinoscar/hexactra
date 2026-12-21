@@ -34,7 +34,7 @@ export class FakeTelephony implements TelephonyProvider {
     const fail = this.failures.shift();
     if (fail) throw new VoiceError(fail);
     this.dials += 1;
-    return { trunkAddress: `sip.${this.hosts[0]!}`, loginRef: `voice.telephony_${this.id}`, callerNumber: FAKE_CALLER_NUMBER, region: null };
+    return { trunkAddress: `sip.${this.hosts[0]!}`, loginRef: `voice.telephony_${this.id}`, callerNumber: FAKE_CALLER_NUMBER, region: null, sipUsername: null };
   }
 
   async diagnose(auth: VoiceAuth, signal: AbortSignal): Promise<DiagnosticStage[]> {

@@ -26,6 +26,10 @@ const providerViewSchema = z.object({
   keyRef: z.object({ service: z.string(), name: z.string() }).nullable().describe('Where its key is kept; never the key.'),
   keyLabel: z.string().nullable().describe("The key field's label when the provider names it (the LiveKit engine: \"Voice worker key\"); null: the default."),
   keyHelp: z.string().nullable().describe("The key field's help when the provider names it; null: none."),
+  sipPassword: z
+    .object({ ref: z.object({ service: z.string(), name: z.string() }), label: z.string(), help: z.string() })
+    .nullable()
+    .describe('A SIP password beside the key (Telnyx): where it is kept (set it with `PUT /api/service-credentials/admin/{service}/{name}`), never the password; null: none.'),
   defaultEstimatedCostPerMinuteUsd: z.number().nullable().describe('The built-in ESTIMATE per minute, not a price.'),
   costPerMinuteUsd: z.number().nullable().describe("The administrator's own estimate per minute; null: the built-in one."),
   fields: z

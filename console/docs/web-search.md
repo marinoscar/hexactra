@@ -129,7 +129,7 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 
 <!-- diagnostics-codes:start (generated from packages/shared/diagnostics.json by `npm run docs:diagnostics`; do not edit) -->
 
-125 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
+128 codes. A report names the code; the web app's diagnostics panel and the CLI print these words.
 
 | Code | Title | What to do | Who can fix it | Where |
 |---|---|---|---|---|
@@ -240,6 +240,9 @@ The table below is **generated** from `packages/shared/diagnostics.json` (the on
 | `NUMBER_NOT_FOUND` | The caller number is not on the account | The telephony account has no such number. Your administrator checks the caller number in Administration → Voice against the numbers bought on the account. | Your administrator | Administration |
 | `NUMBER_INACTIVE` | The caller number is not active | The number is on the telephony account but not active yet (or suspended). Your administrator finishes setting it up in the provider's portal. | Your administrator | Administration |
 | `NUMBER_NOT_ON_CONNECTION` | The caller number is on another connection | The number is not assigned to the SIP connection set in Administration → Voice. Your administrator assigns it in the provider's portal, or corrects the connection id. | Your administrator | Administration |
+| `SIP_LOGIN_MISSING` | No SIP login for the phone provider | No SIP user name and password are set, so the call engine dials the phone provider without logging in, and Telnyx refuses calls from LiveKit Cloud that way. Your administrator sets Outbound Calls Authentication to Credentials on the Telnyx SIP connection (type FQDN, pointing at the LiveKit project's SIP URI, with an outbound voice profile and the caller number assigned) and enters that user name and password in Administration → Voice. | Your administrator | Administration |
+| `SIP_PASSWORD_MISSING` | No SIP password | A SIP user name is set but its password is not. Your administrator enters the password of the Telnyx SIP connection's Outbound Calls Authentication in Administration → Voice. | Your administrator | Administration |
+| `SIP_USERNAME_MISSING` | No SIP user name | A SIP password is set but its user name is not. Your administrator enters the user name of the Telnyx SIP connection's Outbound Calls Authentication in Administration → Voice. | Your administrator | Administration |
 | `VOICE_OFF` | Phone calls are switched off | Phone calls are off for this console. Your administrator switches them on in Administration → Voice once a valid set of providers is chosen. | Your administrator | Administration |
 | `PHONE_OFF` | Your Phone switch is off | The agent places no calls for you while your Phone switch is off. Switch it on in the Phone card of Accounts and tools. | You (the owner) | Accounts and tools |
 | `NO_CALL_ENGINE` | No call engine | This console lists no call engine, so no combination of providers can place a call. A console that ships phone calls lists the LiveKit call engine: your administrator updates the console (hexactra deploy update). | Your administrator |  |

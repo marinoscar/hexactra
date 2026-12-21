@@ -26750,6 +26750,15 @@ export interface components {
                 keyLabel: string | null;
                 /** @description The key field's help when the provider names it; null: none. */
                 keyHelp: string | null;
+                /** @description A SIP password beside the key (Telnyx): where it is kept (set it with `PUT /api/service-credentials/admin/{service}/{name}`), never the password; null: none. */
+                sipPassword: {
+                    ref: {
+                        service: string;
+                        name: string;
+                    };
+                    label: string;
+                    help: string;
+                } | null;
                 /** @description The built-in ESTIMATE per minute, not a price. */
                 defaultEstimatedCostPerMinuteUsd: number | null;
                 /** @description The administrator's own estimate per minute; null: the built-in one. */

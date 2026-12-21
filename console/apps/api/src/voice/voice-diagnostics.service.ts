@@ -20,6 +20,7 @@ import { REMEDY_CODES } from '../diagnostics/remedies';
 import { runStages, type StageOutcome } from '../diagnostics/stages';
 import type { Who } from '../service-credentials/service-credential.port';
 import { VoiceCredentials, wipeVoiceAuth, type VoiceAuth, type VoiceProviderKind } from './voice.auth';
+import { SIP_PASSWORD_SUFFIX, type TelephonyProvider } from './telephony/telephony-provider';
 import type { VoiceProviderCommon } from './voice.provider';
 import { VoiceSettingsService } from './voice-settings.service';
 
@@ -134,6 +135,27 @@ export class VoiceDiagnostics {
     });
   }
 
+  /**
+   * `sip_login` (#1608): the trunk's SIP user name and password are both set, or neither (a warning: the trunk must then accept the
+   * call engine by address, which LiveKit Cloud cannot offer Telnyx). One of the two alone fails. Whether a value is set, never the value.
+   */
+  private async sipLoginStage(p: TelephonyProvider, who: Who, scope: VoiceDiagnosticScope): Promise<DiagnosticStage> {
+    const started = Date.now();
+    const username = (await p.sipUsername?.()) ?? null;
+    let password;
+    try {
+      password = await this.credentials.resolve('telephony', `${p.id}${SIP_PASSWORD_SUFFIX}`, who, scope.kind === 'deployment' ? { allowTiers: ['system'] } : undefined);
+    } catch {
+      return { id: 'sip_login', status: 'fail', code: 'SECRETS_PROVIDER_UNAVAILABLE', remedy: 'SECRETS_PROVIDER_UNAVAILABLE', ms: null };
+    }
+    const hasPassword = !!password;
+    password?.wipe();
+    const ms = Math.max(0, Math.round(Date.now() - started));
+    if (username && hasPassword) return { id: 'sip_login', status: 'pass', code: null, remedy: null, ms };
+    const code = username ? 'SIP_PASSWORD_MISSING' : hasPassword ? 'SIP_USERNAME_MISSING' : 'SIP_LOGIN_MISSING';
+    return { id: 'sip_login', status: code === 'SIP_LOGIN_MISSING' ? 'warn' : 'fail', code, remedy: code, ms };
+  }
+
   /** Runs, sanitises, stores and counts one report. */
   private async report(scope: VoiceDiagnosticScope, targetId: string, trigger: DiagnosticTrigger, opts: { signal?: AbortSignal }, stagesOf: (signal: AbortSignal) => Promise<DiagnosticStage[]>): Promise<StoredDiagnosticReport> {
     const startedAt = new Date().toISOString();
@@ -185,7 +207,9 @@ export class VoiceDiagnostics {
         { signal, stageTimeoutMs: this.reportDeadlineMs, abortCode: () => 'DEADLINE_EXCEEDED' },
       );
       // A provider's diagnose that threw or ran out of time is one failed stage; otherwise its own stages.
-      return named(st!.status === 'pass' && collected ? collected : [st!]);
+      const own: DiagnosticStage[] = st!.status === 'pass' && collected ? collected : [st!];
+      if (kind === 'telephony' && (p as TelephonyProvider).sipPassword) own.push(await this.sipLoginStage(p as TelephonyProvider, who, scope));
+      return named(own);
     } finally {
       wipeVoiceAuth(auth);
     }

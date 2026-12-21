@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { findSkillSecrets } from '../skills/skill-secrets';
 import { VOICE_PROVIDER_KINDS, voiceCredentialRef, type VoiceProviderKind } from './voice.auth';
 import { isValidCombination, validCombinations, type VoiceCombination } from './voice.capabilities';
+import { SIP_PASSWORD_SUFFIX, type TelephonyProvider } from './telephony/telephony-provider';
 import type { VoiceProviderCommon, VoiceSettingField } from './voice.provider';
 import { VoiceProviderRegistry } from './voice.registry';
 import {
@@ -52,6 +53,8 @@ export interface VoiceProviderView {
   /** The key field's label and help when the provider names them (#1589); null: the page's default. */
   keyLabel: string | null;
   keyHelp: string | null;
+  /** A SIP password beside the key (#1608): where it is kept, its label and help; null for a provider without one. */
+  sipPassword: { ref: { service: string; name: string }; label: string; help: string } | null;
   defaultEstimatedCostPerMinuteUsd: number | null;
   costPerMinuteUsd: number | null;
   fields: { name: string; label: string; help: string; pattern: string; maxLength: number; required: boolean; placeholder: string | null; value: string | null }[];
@@ -97,6 +100,12 @@ export interface VoiceForUser {
 }
 
 const FIELD_KEYS: readonly (keyof VoiceUserSettings)[] = ['enabled', 'instructions', 'transferNumber', 'language', 'maxCallMinutes', 'maxHoldMinutes', 'onOutOfBrief', 'recordCalls'];
+
+/** A provider's SIP password field (#1608), or null. */
+function sipPasswordOf(kind: VoiceProviderKind, p: VoiceProviderCommon): VoiceProviderView['sipPassword'] {
+  const sip = (p as Partial<Pick<TelephonyProvider, 'sipPassword'>>).sipPassword;
+  return kind === 'telephony' && sip ? { ref: voiceCredentialRef(kind, `${p.id}${SIP_PASSWORD_SUFFIX}`), label: sip.label, help: sip.help } : null;
+}
 
 @Injectable()
 export class VoiceSettingsService {
@@ -217,6 +226,7 @@ export class VoiceSettingsService {
           keyRef: p.credential === 'none' ? null : voiceCredentialRef(kind, p.id),
           keyLabel: p.keyLabel ?? null,
           keyHelp: p.keyHelp ?? null,
+          sipPassword: sipPasswordOf(kind, p),
           defaultEstimatedCostPerMinuteUsd: (p as { estimatedCostPerMinuteUsd?: number | null }).estimatedCostPerMinuteUsd ?? null,
           costPerMinuteUsd: costOverrideOf(s, kind, p.id),
           fields: (p.settingFields ?? []).map((f) => ({

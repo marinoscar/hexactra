@@ -18,7 +18,7 @@ import { IN_CALL_TOOL_NAMES } from '../../voice-model/in-call-tools';
 import type { CallBrief, CallEngineDeps, InCallHooks } from '../call-engine-provider';
 import { VoiceWorkerEventsController } from '../voice-worker-events.controller';
 import { VoiceWorkerLink, WorkerCallChannel, signWorkerRequest } from '../voice-worker-link';
-import { LIVEKIT_SETTING_KEYS, LiveKitCallEngineProvider } from './livekit.provider';
+import { LIVEKIT_SETTING_KEYS, LiveKitCallEngineProvider, sipLoginOf } from './livekit.provider';
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The worker, loaded from its source (it is an app of this workspace, not a dependency of the API: the path is computed so the API's
@@ -157,7 +157,7 @@ async function rig(opts: { workerKey?: string; workerUrl?: string | null; liveki
 
 function deps(over: Partial<CallEngineDeps> = {}): CallEngineDeps {
   return {
-    telephony: { provider: 'telnyx', config: { trunkAddress: 'sip.example.test', loginRef: 'voice.telephony_telnyx', callerNumber: '+15555550100', region: null }, auth: conformanceAuth('api_key') },
+    telephony: { provider: 'telnyx', config: { trunkAddress: 'sip.example.test', loginRef: 'voice.telephony_telnyx', callerNumber: '+15555550100', region: null, sipUsername: null }, auth: conformanceAuth('api_key') },
     voiceModel: { provider: 'openai', config: { provider: 'openai', kind: 'speech_to_speech', model: 'invented-live-model', voice: null, language: 'en' }, auth: conformanceAuth('api_key') },
     auth: conformanceAuth('api_key'),
     signal: new AbortController().signal,
@@ -435,6 +435,24 @@ describe('LiveKitCallEngineProvider: refusals before anything is dialled', () =>
     await until(() => r.media.dials === 2);
     await a.hangUp('stopped');
     await b.hangUp('stopped');
+  });
+});
+
+describe('sipLoginOf: the trunk login the worker gets (#1608)', () => {
+  const config = { trunkAddress: 'sip.telnyx.com', loginRef: 'voice.telephony_telnyx', callerNumber: '+15555550100', region: null, sipUsername: 'hexactra-livekit' };
+  it('sends the SIP login set beside the API key, and never the API key', () => {
+    const out = sipLoginOf({ provider: 'telnyx', config, auth: conformanceAuth('api_key'), sipLogin: { kind: 'sip_login', username: 'hexactra-livekit', password: SecretBytes.from('sip-password-0123') } });
+    expect(out).toEqual({ kind: 'sip_login', username: 'hexactra-livekit', password: 'sip-password-0123' });
+    expect(JSON.stringify(out)).not.toContain(CONFORMANCE_SECRET);
+  });
+  it('sends none without a login, or with a wiped password', () => {
+    expect(sipLoginOf({ provider: 'telnyx', config, auth: conformanceAuth('api_key') })).toEqual({ kind: 'none' });
+    const password = SecretBytes.from('sip-password-0123');
+    password.wipe();
+    expect(sipLoginOf({ provider: 'telnyx', config, auth: conformanceAuth('api_key'), sipLogin: { kind: 'sip_login', username: 'u', password } })).toEqual({ kind: 'none' });
+  });
+  it("a provider whose own credential is a SIP login keeps it", () => {
+    expect(sipLoginOf({ provider: 'x', config, auth: { kind: 'sip_login', username: 'own', password: SecretBytes.from('own-password-1') } })).toEqual({ kind: 'sip_login', username: 'own', password: 'own-password-1' });
   });
 });
 

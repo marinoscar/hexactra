@@ -55,9 +55,9 @@ describe('the conformance kits fire on a broken provider', () => {
   it('telephony: a bad id, no host, a leaked key, a provider message, a returned config without a key, a stage with text', async () => {
     class Broken extends FakeTelephony {
       override async dialConfig(auth: Parameters<TelephonyProvider['dialConfig']>[0]) {
-        if (auth.kind === 'none') return { trunkAddress: 'sip.example.test', loginRef: null, callerNumber: '5550100', region: null };
+        if (auth.kind === 'none') return { trunkAddress: 'sip.example.test', loginRef: null, callerNumber: '5550100', region: null, sipUsername: null };
         const key = auth.kind === 'api_key' ? auth.key.expose((b) => b.toString('utf8')) : '';
-        return { trunkAddress: 'sip.example.test', loginRef: key, callerNumber: '+15555550100', region: null };
+        return { trunkAddress: 'sip.example.test', loginRef: key, callerNumber: '+15555550100', region: null, sipUsername: null };
       }
       override async diagnose() {
         return [{ id: 'network', status: 'fail' as const, code: 'Connection refused by 10.0.0.1', remedy: null, ms: 3 }];
@@ -160,7 +160,7 @@ describe('guardCallEvents', () => {
 
 describe('the fake call engine is scriptable', () => {
   const deps = (signal = new AbortController().signal) => ({
-    telephony: { provider: 'fake_telephony', config: { trunkAddress: 'sip.example.test', loginRef: null, callerNumber: '+15555550100', region: null }, auth: { kind: 'none' as const } },
+    telephony: { provider: 'fake_telephony', config: { trunkAddress: 'sip.example.test', loginRef: null, callerNumber: '+15555550100', region: null, sipUsername: null }, auth: { kind: 'none' as const } },
     voiceModel: { provider: 'fake_voice_model', config: { provider: 'fake_voice_model', kind: 'speech_to_speech' as const, model: 'm', voice: null, language: 'en' as const }, auth: { kind: 'none' as const } },
     auth: { kind: 'api_key' as const, key: SecretBytes.from('k-12345678') },
     signal,

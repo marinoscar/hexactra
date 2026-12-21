@@ -140,6 +140,7 @@ describe('the administrator', () => {
     expect(telnyx.fields.map((f) => [f.name, f.value])).toEqual([
       ['callerNumber', NUMBER],
       ['connectionId', '123'],
+      ['sipUsername', null],
     ]);
     expect(telnyx).toMatchObject({ costPerMinuteUsd: 0.01, keyRef: { service: 'voice', name: 'telephony_telnyx' } });
     expect(JSON.stringify(view)).not.toMatch(/key"?\s*:\s*"/i);
@@ -285,7 +286,9 @@ describe('voice diagnostics', () => {
       ['credential', 'pass'],
       ['network', 'pass'],
       ['number', 'pass'],
+      ['sip_login', 'warn'],
     ]);
+    expect(ok.stages[3]!.code).toBe('SIP_LOGIN_MISSING');
     expect(w.http!.send.mock.calls.every(([req]: [{ method: string }]) => req.method === 'GET')).toBe(true);
     w.http!.send.mockImplementation(async () => ({ status: 401, headers: {}, body: '{"errors":[{"detail":"bad key KEYmarker"}]}' }));
     const refused = await w.diagnostics.diagnoseProvider(ADMIN, 'telephony', telnyx);
@@ -294,6 +297,23 @@ describe('voice diagnostics', () => {
     expect(stored).not.toContain(KEY);
     expect(stored).not.toContain('KEYmarker');
     expect(stored).not.toContain('0142');
+  });
+
+  it("Telnyx's SIP login (#1608): both set passes, one alone fails; the Voice page offers the password; no value in a report", async () => {
+    const w = world({ telnyx: true });
+    w.keys.set('telephony_telnyx', KEY);
+    await w.svc.saveAdmin(ADMIN, { telephony: { telnyx: { callerNumber: NUMBER, sipUsername: 'hexactra-livekit' } } });
+    const telnyx = w.svc.provider('telephony', 'telnyx')!;
+    const stage = async () => (await w.diagnostics.diagnoseProvider(ADMIN, 'telephony', telnyx)).stages.find((s) => s.id === 'sip_login')!;
+    expect(await stage()).toMatchObject({ status: 'fail', code: 'SIP_PASSWORD_MISSING' });
+    w.keys.set('telephony_telnyx_sip', 'sip-password-SECRET-77');
+    expect(await stage()).toMatchObject({ status: 'pass', code: null });
+    await w.svc.saveAdmin(ADMIN, { telephony: { telnyx: { sipUsername: null } } });
+    expect(await stage()).toMatchObject({ status: 'fail', code: 'SIP_USERNAME_MISSING' });
+    expect(JSON.stringify(w.reports)).not.toContain('sip-password-SECRET-77');
+    const view = (await w.svc.adminView()).providers.find((p) => p.id === 'telnyx')!;
+    expect(view.sipPassword).toMatchObject({ ref: { service: 'voice', name: 'telephony_telnyx_sip' }, label: 'The SIP password' });
+    expect((await w.svc.adminView()).providers.find((p) => p.id === 'fake_telephony')!.sipPassword).toBeNull();
   });
 
   it('has a remedy for every code a voice stage can return', () => {
