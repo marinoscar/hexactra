@@ -57,7 +57,7 @@ export const IN_CALL_TOOLS: readonly InCallToolDefinition[] = [
   },
   {
     name: 'end_call',
-    description: 'Hang up and end the call.',
+    description: 'Hang up and end the call. Call it yourself, right after your goodbye, as soon as the goal is done or cannot be done, or when the other party says goodbye. Never wait for them to hang up.',
     parameters: {
       type: 'object',
       properties: { outcome: { type: 'string', enum: [...END_CALL_OUTCOMES], description: 'How the call went.' } },
@@ -67,7 +67,7 @@ export const IN_CALL_TOOLS: readonly InCallToolDefinition[] = [
   },
   {
     name: 'report',
-    description: 'Record a fact for the result, for example a confirmation number.',
+    description: 'Record a fact for the result, for example a confirmation number or the answer you were sent to get. Call it for each thing you learned, before end_call.',
     parameters: {
       type: 'object',
       properties: {

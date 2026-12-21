@@ -50,6 +50,35 @@ const VOICEMAIL = [
   'buzon de voz',
 ].map(norm);
 
+/** A closing line (#1610): the agent's own goodbye, after which the worker hangs up if nobody speaks. */
+const GOODBYE = [
+  'goodbye',
+  'good bye',
+  'bye',
+  'have a good day',
+  'have a great day',
+  'have a nice day',
+  'have a good one',
+  'have a good night',
+  'that s all i needed',
+  'that is all i needed',
+  'that s all i need',
+  'that s everything',
+  'adios',
+  'hasta luego',
+  'que tenga buen dia',
+  'que tenga un buen dia',
+  'que tenga buena tarde',
+  'que tenga buenas noches',
+  'eso es todo',
+  'es todo lo que necesitaba',
+].map(norm);
+
+export function soundsLikeGoodbye(text: string): boolean {
+  const t = ` ${norm(text)} `;
+  return GOODBYE.some((p) => t.includes(` ${p} `));
+}
+
 export function soundsLikeHold(text: string): boolean {
   const t = norm(text);
   return HOLD.some((p) => t.includes(p));
