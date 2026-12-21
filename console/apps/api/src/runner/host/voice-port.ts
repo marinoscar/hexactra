@@ -36,6 +36,8 @@ import { ReleasedDigits, type CallSecretItem } from '../../voice/call-secrets';
 import { CallJoin, joinBinding, type JoinBinding } from './voice-join';
 import { callPricesOf, type CallPrices } from '../../voice/calls/call-pricing';
 import { CallCost } from './voice-cost';
+import { callFailureText } from '../../voice/call-failure';
+
 
 /** The sources of a task parameter value that are the owner's own (never a memory, an email or saved details). */
 export const OWNER_VALUE_SOURCES: ReadonlySet<InputSource> = new Set<InputSource>(['provided', 'default', 'asked', 'schedule']);
@@ -297,6 +299,8 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
   const lines: string[] = [];
   const cost = new CallCost(prices, c.live.tracker, (usd, known) => safe(c, 'cost', () => v.calls.addCost(callId, { usd, ...(known ? {} : { known: false }) })));
   let outcome: CallOutcome = 'unknown';
+  // Why a failed call failed (#1595): one sentence from the worker's closed code, for the call row and the agent.
+  let failureText: string | null = null;
   const started = Date.now();
   // The run's cost budget is reached mid-call: the worker closes politely and hangs up (never after the owner joined: the call is theirs).
   const overBudget = () => {
@@ -317,6 +321,7 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
         if (await cost.report(ev.usd, ev.seconds)) overBudget();
       } else if (ev.type === 'ended') {
         outcome = ev.outcome;
+        if (ev.outcome === 'failed') failureText = callFailureText(ev.failure, ev.sipStatus);
       }
     }
   } finally {
@@ -324,7 +329,7 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
   }
   await join?.settled();
   const all = Object.fromEntries(Object.entries({ ...(handle.reported?.() ?? {}), ...reported }).map(([k, val]) => [k, released.mask(val)]));
-  const view = await safe(c, 'end', () => v.calls.end(callId, { outcome, reported: all, ...cost.endInput(), ...(join?.joined ? { joinedByOwner: true } : {}) }));
+  const view = await safe(c, 'end', () => v.calls.end(callId, { outcome, reported: all, ...cost.endInput(), ...(join?.joined ? { joinedByOwner: true } : {}), ...(failureText ? { summary: failureText } : {}) }));
   // The seconds the call used, as the calls service counted them, priced by the console when the engine gave no price.
   if (view) await cost.settle(view.talkSeconds + view.holdSeconds);
   const text = lines.join('\n');
@@ -332,6 +337,7 @@ async function follow(v: RunVoiceDeps, c: PortContext, handle: CallHandle, callI
     callId,
     outcome,
     summary: '',
+    ...(failureText ? { failure: failureText } : {}),
     // What the other party said is masked by the calls service before it is stored; the tool masks and caps it again.
     reported: view?.reported ?? {},
     durationS: view ? view.talkSeconds + view.holdSeconds : Math.round((Date.now() - started) / 1000),

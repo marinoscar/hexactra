@@ -32,7 +32,7 @@ import * as openai from '@livekit/agents-plugin-openai';
 import { AccessToken, RoomServiceClient, ServerError, SipCallError, SipClient } from 'livekit-server-sdk';
 
 import type { Logger } from '../log';
-import { CALL_AUDIO, LIVEKIT_URL, type CheckResult, type LiveKitProject } from '../contract';
+import { CALL_AUDIO, LIVEKIT_URL, type CheckResult, type EndDetail, type EndFailure, type LiveKitProject } from '../contract';
 import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
 import { mintListenToken } from './listen-token';
 
@@ -50,6 +50,20 @@ const AGENT = 'hexactra-agent';
 const DTMF_CODE: Record<string, number> = { '0': 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '*': 10, '#': 11 };
 
 const httpUrl = (url: string) => url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+
+/**
+ * What may be logged about a LiveKit or SIP error (#1595): its class, HTTP status, short code and SIP status. Never its message, which can
+ * hold a number or an address.
+ */
+function errorFacts(e: unknown): Record<string, string | number> {
+  const out: Record<string, string | number> = { error: e instanceof Error ? e.name.slice(0, 40) : typeof e };
+  if (e instanceof ServerError) {
+    out.http = e.status;
+    if (typeof e.code === 'string' && /^[a-z_]{1,40}$/.test(e.code)) out.code = e.code;
+  }
+  if (e instanceof SipCallError && typeof e.sipStatusCode === 'number') out.sip = e.sipStatusCode;
+  return out;
+}
 
 /** How a failed dial ended, from its SIP status. */
 function dialEnd(e: unknown): 'busy' | 'no_answer' | 'failed' | 'lost' {
@@ -99,24 +113,28 @@ export class LiveKitMedia implements MediaAdapter {
     const rooms = new RoomServiceClient(httpUrl(cfg.url), cfg.apiKey, cfg.apiSecret);
     const sip = new SipClient(httpUrl(cfg.url), cfg.apiKey, cfg.apiSecret);
     let closed = false;
-    const close = (how: Parameters<MediaEvents['closed']>[0]) => {
+    const close = (how: Parameters<MediaEvents['closed']>[0], detail?: EndDetail) => {
       if (closed) return;
       closed = true;
-      events.closed(how);
+      events.closed(how, detail);
     };
 
     let left = false;
     // Nothing has reached the phone network until createSipParticipant below: any failure up to there is known.
     let room: Room;
     let session: voice.AgentSession;
+    // Which part of the set-up is running, so a failure says where (#1595).
+    let stage: EndFailure = 'livekit_room';
     try {
       // The agent, the callee, the owner on a Join and a few listeners (E64.13).
       await rooms.createRoom({ name: roomName, emptyTimeout: 60, maxParticipants: 8 });
       const token = new AccessToken(cfg.apiKey, cfg.apiSecret, { identity: AGENT, ttl: '6h' });
       token.addGrant({ room: roomName, roomJoin: true, canPublish: true, canSubscribe: true });
+      stage = 'livekit_join';
       room = new Room();
       await room.connect(cfg.url, await token.toJwt(), { autoSubscribe: true, dynacast: false });
 
+      stage = 'voice_model';
       const delegation = req.model.options?.delegation;
       const responsesModel = req.model.options?.responsesModel;
       const model = new openai.realtime.GPTLiveModel({
@@ -152,10 +170,10 @@ export class LiveKitMedia implements MediaAdapter {
       // Recording is the worker's own (E64.19), never LiveKit Cloud's session recording.
       // `room` is the CommonJS build of rtc-node; the agents package names the ES module build of the same class.
       await session.start({ agent, room: room as never, record: false });
-    } catch {
-      this.logger.log('error', 'livekit_setup_failed', {});
+    } catch (e) {
+      this.logger.log('error', 'livekit_setup_failed', { stage, ...errorFacts(e) });
       await rooms.deleteRoom(roomName).catch(() => undefined);
-      throw new DialError(true, 'failed');
+      throw new DialError(true, 'failed', { failure: stage });
     }
 
     room.on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => {
@@ -192,7 +210,12 @@ export class LiveKitMedia implements MediaAdapter {
           }
         })();
       },
-      (e: unknown) => close(dialEnd(e)),
+      (e: unknown) => {
+        const how = dialEnd(e);
+        this.logger.log('warn', 'sip_dial_ended', { how, ...errorFacts(e) });
+        const sipStatus = e instanceof SipCallError && typeof e.sipStatusCode === 'number' ? e.sipStatusCode : undefined;
+        close(how, how === 'failed' ? { failure: 'sip_refused', ...(sipStatus ? { sipStatus } : {}) } : undefined);
+      },
     );
     const usage = setInterval(() => {
       if (answeredAt.t) events.usage(Math.round((Date.now() - answeredAt.t) / 1000), null);
