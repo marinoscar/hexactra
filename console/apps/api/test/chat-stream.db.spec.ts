@@ -217,4 +217,18 @@ describe('what one look at a chat reads', () => {
     expect(await reader.snapshot(mallory.userId, chat.id, 0)).toBeNull();
     expect(await firstValueFrom(stream.stream(mallory.userId, chat.id, 0).pipe(toArray()))).toEqual([]);
   });
+
+  it('says whether the run placed a phone call (E64.38), never the number', async () => {
+    const alice = await login('call');
+    const chat = await chats.create(alice.userId, { title: 'Call' });
+    const run = await liveRun(alice.userId, chat.id, { status: 'running' });
+    expect((await reader.snapshot(alice.userId, chat.id, 0))!.run).toMatchObject({ hasCall: false, hasBrowser: false });
+    await prisma.runCall.create({
+      data: { runId: run.id, userId: alice.userId, stepSeq: 1, toMasked: '•••• 7580', toHash: 'h'.repeat(64), language: 'en', telephonyProvider: 'telnyx', voiceModelProvider: 'openai', engineProvider: 'livekit', voiceModel: 'gpt-live' },
+    });
+    const view = (await reader.snapshot(alice.userId, chat.id, 0))!.run!;
+    expect(view).toMatchObject({ hasCall: true });
+    expect(JSON.stringify(view)).not.toContain('7580');
+    expect(view).not.toHaveProperty('_count');
+  });
 });

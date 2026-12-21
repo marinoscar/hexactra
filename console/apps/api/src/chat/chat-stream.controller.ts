@@ -53,6 +53,8 @@ export interface ChatRunView {
   usedSavedCards: { brand: string | null; last4: string | null; merchant: string; currency: string; declaredAmount: string; confirmedAmount: string | null; mismatch: boolean }[];
   /** Whether the run has opened a browser (E41.3): a run that uses only the owner's accounts never does, and its card does not speak of one. Never the session id. */
   hasBrowser: boolean;
+  /** Whether the run has placed a phone call (E64.38, #1612): its card shows a call, not a browser. Never the number or any call detail. */
+  hasCall: boolean;
 }
 
 /**
@@ -132,8 +134,9 @@ function chatRunView(row: {
   usedSavedLogins: unknown;
   usedSavedCards: unknown;
   sessionId: string | null;
+  _count?: { calls: number };
 }): ChatRunView {
-  const { modelCalls: _m, inputTokens: _i, outputTokens: _o, activeMs: _a, activeSince: _s, policySnapshot, usedSavedLogins, usedSavedCards, sessionId, ...live } = row;
+  const { modelCalls: _m, inputTokens: _i, outputTokens: _o, activeMs: _a, activeSince: _s, policySnapshot, usedSavedLogins, usedSavedCards, sessionId, _count, ...live } = row;
   const budget = snapshotBudgetView(readSnapshot(policySnapshot), { ...row, costUsd: Number(row.costUsd) });
   return {
     ...withCost(live),
@@ -141,6 +144,7 @@ function chatRunView(row: {
     usedSavedLogins: readUsedSavedLogins(usedSavedLogins).map((u) => ({ itemName: u.itemName, origin: u.origin })),
     usedSavedCards: readUsedSavedCards(usedSavedCards).map((c) => ({ brand: c.brand, last4: c.last4, merchant: c.merchant, currency: c.currency, declaredAmount: c.declaredAmount, confirmedAmount: c.confirmedAmount, mismatch: c.mismatch })),
     hasBrowser: sessionId !== null,
+    hasCall: (_count?.calls ?? 0) > 0,
   };
 }
 
@@ -190,6 +194,7 @@ export class ChatStreamService {
           usedSavedLogins: true,
           usedSavedCards: true,
           sessionId: true,
+          _count: { select: { calls: true } },
         },
       }),
     ]);
