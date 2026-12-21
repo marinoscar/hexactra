@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Optional, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { RecordCallsDefault } from '../voice/record-calls-default';
 import { ApiDataResponse } from '@marinoscar/platform-api/core';
 import { ApiTags } from '@nestjs/swagger';
 import { Auth, CurrentUser } from '@marinoscar/platform-api/identity';
@@ -45,7 +46,7 @@ const startRunSchema = z.object({
   hostFallback: z.boolean().default(true),
   policyId: policyRefSchema.optional().describe("Run under this agent policy instead of the task's or the user's default."),
   record: z.boolean().default(false).describe('Record a video of the run\'s browser tab (epic #755). The video is not masked and is owner-only.'),
-  recordCalls: z.boolean().default(false).describe("Record the audio of this run's phone calls (E64.16). Off by default; the call announces the recording."),
+  recordCalls: z.boolean().optional().describe("Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599); the call announces the recording."),
   fileIds: fileIdsField.optional(),
   agentMode: agentModeField.optional(),
 });
@@ -86,6 +87,7 @@ export class RunsStartController {
     private readonly signin: ProfileSigninWarnings,
     private readonly given: GivenFilesService,
     private readonly agentModes: RunAgentModeService,
+    @Optional() private readonly recordDefault?: RecordCallsDefault,
   ) {}
 
   /** Run a saved task now. */
@@ -152,7 +154,8 @@ export class RunsStartController {
         hostId: body.hostId ?? null,
         hostFallback: body.hostFallback,
         recordVideo: body.record,
-        recordCalls: body.recordCalls,
+        // The request's own value, else the owner's Record call audio default (#1599; MCP's run_goal sends none).
+        recordCalls: body.recordCalls ?? (await this.recordDefault?.of(user.id)) ?? false,
         trigger: 'api',
         ...(context !== undefined ? { context } : {}),
         ...clientColumns(client),

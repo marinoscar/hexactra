@@ -14,6 +14,7 @@ import { ProfilePicker } from './ProfilePicker';
 import { SuggestMemoriesSwitch } from '../memories/SuggestMemoriesSwitch';
 import { UseSavedTasksSwitch } from './UseSavedTasksSwitch';
 import { SavedCardsToggle } from '../secrets/SavedLoginsSwitch';
+import { useVoiceSettings } from '../voice/PhoneSection';
 
 export interface ChatSettingsDialogProps {
   open: boolean;
@@ -23,7 +24,7 @@ export interface ChatSettingsDialogProps {
   onSave: (settings: ChatSettings) => Promise<void>;
 }
 
-const settingsOf = (chat: Chat): ChatSettings => ({ profile: chat.profile, hostId: chat.hostId, hostFallback: chat.hostFallback, policyId: chat.policyId, allowedDomains: chat.allowedDomains, confirmRiskyActions: chat.confirmRiskyActions, useSavedCards: chat.useSavedCards ?? false, recordVideo: chat.recordVideo ?? false });
+const settingsOf = (chat: Chat): ChatSettings => ({ profile: chat.profile, hostId: chat.hostId, hostFallback: chat.hostFallback, policyId: chat.policyId, allowedDomains: chat.allowedDomains, confirmRiskyActions: chat.confirmRiskyActions, useSavedCards: chat.useSavedCards ?? false, recordVideo: chat.recordVideo ?? false, recordCalls: chat.recordCalls ?? false });
 
 /**
  * How the chat's runs execute: the machine, the browser profile, the agent
@@ -39,6 +40,8 @@ export function ChatSettingsDialog({ open, chat, onClose, onSave }: ChatSettings
   const canPickPolicy = viewer.hasPermission('agent_policies:read');
   const accounts = useConnections(open);
   const canReadConnections = viewer.hasPermission('connections:read');
+  // The owner's phone (#1599): the chat's Record call audio switch is shown only when calls can be placed.
+  const phoneOn = useVoiceSettings().view?.phoneOn === true;
   const [values, setValues] = useState<ChatSettings>(() => settingsOf(chat));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +93,18 @@ export function ChatSettingsDialog({ open, chat, onClose, onSave }: ChatSettings
               Watch each run afterwards on its page. The video is not masked: anything on the page or typed into it is visible. Only you can watch it.
             </FormHelperText>
           </Box>
+          {/* The chat's phone calls are recorded (#1599): shown only when the owner's phone is on. */}
+          {phoneOn && (
+            <Box>
+              <FormControlLabel
+                control={<Switch checked={values.recordCalls} disabled={busy} onChange={(e) => setValues((v) => ({ ...v, recordCalls: e.target.checked }))} slotProps={{ input: { 'aria-describedby': 'chat-record-calls-help' } }} />}
+                label="Record call audio"
+              />
+              <FormHelperText id="chat-record-calls-help" sx={{ mt: 0 }}>
+                The agent says the call is recorded first. Play it afterwards on the run's page; only you can. Some states require every party's consent.
+              </FormHelperText>
+            </Box>
+          )}
           {/* Saved logins and details have no switch (E58.10): with a provider ready, every chat uses them. Cards stay an opt-in. */}
           <SavedCardsToggle checked={values.useSavedCards} disabled={busy} onChange={(useSavedCards) => setValues((v) => ({ ...v, useSavedCards }))} />
           {canReadConnections && (

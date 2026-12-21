@@ -32,6 +32,8 @@ export interface Chat {
   useSavedCards?: boolean;
   /** Record a video of the chat's runs (#906); absent from an older console: off. Not masked. */
   recordVideo?: boolean;
+  /** Record the audio of the chat's phone calls (#1599); absent from an older console: off. */
+  recordCalls?: boolean;
   /** Deprecated (E50.17): always `all`; a chat may use everything the owner switched on. */
   connectionsMode?: ConnectionsMode;
   /** Deprecated (E50.17): always empty. */
@@ -149,7 +151,7 @@ export interface ChatDraftState {
 }
 
 /** What a chat's run settings dialog edits. */
-export type ChatSettings = Pick<Chat, 'profile' | 'hostId' | 'hostFallback' | 'policyId' | 'allowedDomains' | 'confirmRiskyActions'> & { useSavedCards: boolean; recordVideo: boolean; };
+export type ChatSettings = Pick<Chat, 'profile' | 'hostId' | 'hostFallback' | 'policyId' | 'allowedDomains' | 'confirmRiskyActions'> & { useSavedCards: boolean; recordVideo: boolean; recordCalls: boolean; };
 
 /** What became of an owner message passed to a run as guidance (#490): waiting for the agent's next step, read by it, or the run ended first. */
 export type ChatGuidanceState = 'queued' | 'delivered' | 'missed';

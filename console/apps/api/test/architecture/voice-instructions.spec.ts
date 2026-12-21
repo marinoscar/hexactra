@@ -22,6 +22,8 @@ const READERS = new Set([
   // instructions reach no step, run row or trace export of the run.
   'src/runner/goal-runner.service.ts',
   'src/runner/host/deps.ts',
+  // #1599: reads only the owner's Record call audio default, a boolean; chats and the run start use it, never the settings.
+  'src/voice/record-calls-default.ts',
 ]);
 
 const IMPORTS_SETTINGS = /from\s+['"][^'"]*\/voice(\/voice)?(\.settings|-settings\.service)['"]|from\s+['"]\.\/(voice\.settings|voice-settings\.service)['"]/;

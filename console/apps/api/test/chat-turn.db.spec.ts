@@ -16,6 +16,7 @@ import { GOAL_RUN_JOB } from '../src/runner/goal-run.enqueue';
 import { RunEndHooks } from '../src/tasks/run-end-hooks';
 import { RunPauseService } from '../src/tasks/run-pause.service';
 import { TasksService } from '../src/tasks/tasks.service';
+import { RecordCallsDefault } from '../src/voice/record-calls-default';
 import { TaskSchedulesService } from '../src/tasks/task-schedules.service';
 import { QuestionEvents } from '../src/questions/question-events';
 import { TaskRunStarter } from '../src/questions/task-run-starter';
@@ -201,6 +202,34 @@ describe('a turn', () => {
     expect((await runsOf(off)).map((r) => r.recordVideo)).toEqual([false]);
     // The switch is a chat setting: shown, and changed with PATCH.
     expect((await chats.update(alice.userId, off, { recordVideo: true })).recordVideo).toBe(true);
+  });
+
+  it("records the calls of a chat with Record call audio on; a new chat and a run without a value start from the owner's Phone settings (#1599)", async () => {
+    const alice = await login('record-calls');
+    const on = await chatWith(alice, 'Call the store', { recordCalls: true });
+    await engine(scriptedAi([[['start_run', { goal: 'Call the store.' }]]]).ai).run(on, alice.userId, null);
+    expect((await runsOf(on)).map((r) => r.recordCalls)).toEqual([true]);
+    const off = await chatWith(alice, 'Call the store');
+    expect((await chats.get(alice.userId, off)).recordCalls).toBe(false);
+    await engine(scriptedAi([[['start_run', { goal: 'Call the store.' }]]]).ai).run(off, alice.userId, null);
+    expect((await runsOf(off)).map((r) => r.recordCalls)).toEqual([false]);
+    expect((await chats.update(alice.userId, off, { recordCalls: true })).recordCalls).toBe(true);
+    // The owner switched Record call audio on in their Phone settings: a new chat starts with it, and so does a run started
+    // without a value (MCP's run_goal sends none); a value in the request still wins.
+    const voice = app.get(RecordCallsDefault, { strict: false });
+    const spy = jest.spyOn(voice, 'of').mockResolvedValue(true);
+    try {
+      expect((await chats.create(alice.userId, {})).recordCalls).toBe(true);
+      expect((await chats.create(alice.userId, { recordCalls: false })).recordCalls).toBe(false);
+      const plain = await post<{ id: string }>(alice, '/runs', { goal: 'Call the store and ask about my order.' });
+      expect(plain.statusCode).toBe(201);
+      const explicit = await post<{ id: string }>(alice, '/runs', { goal: 'Call the store and ask about my order.', recordCalls: false });
+      const rows = await prisma.run.findMany({ where: { id: { in: [plain.data.id, explicit.data.id] } }, select: { id: true, recordCalls: true } });
+      expect(rows.find((r) => r.id === plain.data.id)?.recordCalls).toBe(true);
+      expect(rows.find((r) => r.id === explicit.data.id)?.recordCalls).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('refuses a second run while one is live, and says so to the model', async () => {

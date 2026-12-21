@@ -10,18 +10,23 @@ import { useEffect, useState } from 'react';
 import { getVoiceSettings } from '../voice/api';
 
 export function usePhoneEnabled(): boolean {
+  return usePhoneSettings().on;
+}
+
+/** The owner's phone: switched on, and their Record call audio default (#1599). Both false until read, or when they cannot be read. */
+export function usePhoneSettings(): { on: boolean; recordCalls: boolean } {
   const { api, viewer } = usePlatformHost();
   const canRead = viewer.hasPermission('connections:read');
-  const [on, setOn] = useState(false);
+  const [state, setState] = useState({ on: false, recordCalls: false });
   useEffect(() => {
     if (!canRead) return;
     let live = true;
     getVoiceSettings(api)
-      .then((v) => live && setOn(v.phoneOn))
-      .catch(() => live && setOn(false));
+      .then((v) => live && setState({ on: v.phoneOn, recordCalls: v.phoneOn && v.settings.recordCalls === true }))
+      .catch(() => live && setState({ on: false, recordCalls: false }));
     return () => {
       live = false;
     };
   }, [api, canRead]);
-  return canRead && on;
+  return canRead ? state : { on: false, recordCalls: false };
 }

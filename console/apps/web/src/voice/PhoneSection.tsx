@@ -3,7 +3,7 @@
 // the Phone switch, the instructions for the phone agent, the number to transfer calls to, the default language, the longest call and
 // hold, and what the agent does when something is outside the goal. Writes need `connections:write`.
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
-import { Alert, Box, Button, FormControl, FormControlLabel, FormLabel, MenuItem, Paper, Radio, RadioGroup, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, MenuItem, Paper, Radio, RadioGroup, Stack, Switch, TextField, Typography } from '@mui/material';
 import { mentionsAi, PHONE_INSTRUCTIONS_MAX } from '@app/shared/phone-instructions';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useState } from 'react';
@@ -26,6 +26,7 @@ interface Form {
   maxCallMinutes: string;
   maxHoldMinutes: string;
   onOutOfBrief: VoiceUserSettings['onOutOfBrief'];
+  recordCalls: boolean;
 }
 
 const formOf = (v: VoiceUserView): Form => ({
@@ -35,6 +36,7 @@ const formOf = (v: VoiceUserView): Form => ({
   maxCallMinutes: String(v.settings.maxCallMinutes),
   maxHoldMinutes: String(v.settings.maxHoldMinutes),
   onOutOfBrief: v.settings.onOutOfBrief,
+  recordCalls: v.settings.recordCalls ?? false,
 });
 
 const minutesOf = (v: string): number | null => (/^\d{1,3}$/.test(v.trim()) && Number(v) >= 1 && Number(v) <= 240 ? Number(v) : null);
@@ -84,6 +86,7 @@ export function PhoneSection({ view: initial, onChanged }: { view: VoiceUserView
         maxCallMinutes: call,
         maxHoldMinutes: hold,
         onOutOfBrief: form.onOutOfBrief,
+        recordCalls: form.recordCalls,
       }),
     );
     if (v) {
@@ -177,6 +180,18 @@ export function PhoneSection({ view: initial, onChanged }: { view: VoiceUserView
               <FormControlLabel value="call_back" control={<Radio />} label="Say I'll call back" sx={TOUCH} />
             </RadioGroup>
           </FormControl>
+
+          {/* The default of every new chat and task, and of a run started from an AI app or the API (#1599). */}
+          <Box>
+            <FormControlLabel
+              control={<Switch checked={form.recordCalls} disabled={!canWrite} onChange={(e) => setForm((f) => ({ ...f, recordCalls: e.target.checked }))} slotProps={{ input: { 'aria-describedby': 'phone-record-help' } }} />}
+              label="Record call audio"
+              sx={TOUCH}
+            />
+            <FormHelperText id="phone-record-help" sx={{ mt: 0 }}>
+              The starting value for new chats and tasks, and for calls from an AI app. The agent says the call is recorded first. Only you can play a recording; some states require every party's consent.
+            </FormHelperText>
+          </Box>
 
           {canWrite && (
             <Box>

@@ -335,6 +335,8 @@ export class ChatTurnService {
               hostFallback: c.hostFallback,
               // The chat's Record video switch (#906), fixed on the run as for a task.
               recordVideo: c.recordVideo,
+              // The chat's Record call audio switch (#1599), fixed on the run.
+              recordCalls: c.recordCalls,
               trigger: 'chat',
               // A chat runs in the console (#464): the person typed it there.
               origin: 'web',

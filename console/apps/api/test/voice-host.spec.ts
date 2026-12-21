@@ -101,7 +101,7 @@ function setup(opts: { phoneOn?: boolean; keys?: boolean; maxCostUsd?: number | 
   const keys: SecretBytes[] = [];
   const store = fakeCalls();
   const combination = { telephony: telephony.id, voiceModel: model.id, engine: engine.id };
-  const forUser = { phoneOn: opts.phoneOn ?? true, combination, instructions: 'Say you are an AI assistant.', instructionsByLanguage: { en: defaultPhoneInstructions('en'), es: defaultPhoneInstructions('es') }, transferNumber: null, language: 'en' as const, limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' as const };
+  const forUser = { phoneOn: opts.phoneOn ?? true, combination, instructions: 'Say you are an AI assistant.', instructionsByLanguage: { en: defaultPhoneInstructions('en'), es: defaultPhoneInstructions('es') }, transferNumber: null, language: 'en' as const, limits: { maxMinutes: 30, maxHoldMinutes: 20 }, onOutOfBrief: 'transfer' as const, recordCalls: false };
   const v: RunVoiceDeps = {
     settings: { system: async () => ({ enabled: true, combination }) as never, combinationValid: () => true, userSettings: async () => ({ enabled: opts.phoneOn ?? true, instructions: null }) as never, forUser: async () => forUser, costPerMinuteOf: async () => null },
     registry: { getTelephony: (id) => (id === telephony.id ? telephony : null), getVoiceModel: (id) => (id === model.id ? model : null), getEngine: (id) => (id === engine.id ? engine : null) },
