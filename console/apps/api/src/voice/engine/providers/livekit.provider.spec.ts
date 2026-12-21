@@ -443,7 +443,7 @@ describe('LiveKitCallEngineProvider.diagnose', () => {
 
   it('passes every stage with the worker up and the page\'s LiveKit project answering', async () => {
     r = await rig();
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), new AbortController().signal))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:pass:-']);
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), new AbortController().signal))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:pass:-', 'livekit_join:pass:-']);
     // The worker was asked about exactly the page's project, and logged no secret.
     expect((r.media as unknown as { checked: unknown[] }).checked).toEqual([{ ...PROJECT, apiSecret: CONFORMANCE_SECRET }]);
     expect(r.logger.lines.join('\n')).not.toContain(CONFORMANCE_SECRET);
@@ -454,24 +454,29 @@ describe('LiveKitCallEngineProvider.diagnose', () => {
     const live = new AbortController().signal;
     r = await rig();
     (r.media as unknown as { checkResult: string }).checkResult = 'auth_refused';
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:fail:LIVEKIT_KEY_REFUSED']);
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:fail:LIVEKIT_KEY_REFUSED', 'livekit_join:skipped:-']);
     (r.media as unknown as { checkResult: string }).checkResult = 'unreachable';
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live)).at(-1)).toBe('livekit:fail:LIVEKIT_UNREACHABLE');
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live)).at(-2)).toBe('livekit:fail:LIVEKIT_UNREACHABLE');
+    // LiveKit's API answered but joining a test room failed (#1600): the join stage names it.
+    (r.media as unknown as { checkResult: string }).checkResult = 'join_failed';
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live)).slice(-2)).toEqual(['livekit:pass:-', 'livekit_join:fail:LIVEKIT_JOIN_FAILED']);
+    (r.media as unknown as { checkResult: string }).checkResult = 'no_certificates';
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live)).slice(-2)).toEqual(['livekit:pass:-', 'livekit_join:fail:WORKER_NO_CERTIFICATES']);
     // No secret saved: the worker is still checked, LiveKit is not.
-    expect(summary(await r.provider().diagnose({ kind: 'none' }, live))).toEqual(['credential:fail:NOT_CONFIGURED', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:skipped:-']);
+    expect(summary(await r.provider().diagnose({ kind: 'none' }, live))).toEqual(['credential:fail:NOT_CONFIGURED', 'settings:pass:-', 'worker_key:pass:-', 'worker:pass:-', 'livekit:skipped:-', 'livekit_join:skipped:-']);
     const noKey = r.provider();
     noKey.workerKeySource = () => '';
     // Without a key the worker is still probed (its unsigned /health), so the report says it runs (#1593).
-    expect(summary(await noKey.diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:fail:WORKER_KEY_MISSING', 'worker:pass:-', 'livekit:skipped:-']);
+    expect(summary(await noKey.diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:fail:WORKER_KEY_MISSING', 'worker:pass:-', 'livekit:skipped:-', 'livekit_join:skipped:-']);
     await r.close();
     r = await rig({ livekit: false });
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:fail:LIVEKIT_NOT_CONFIGURED', 'worker_key:pass:-', 'worker:pass:-', 'livekit:skipped:-']);
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:fail:LIVEKIT_NOT_CONFIGURED', 'worker_key:pass:-', 'worker:pass:-', 'livekit:skipped:-', 'livekit_join:skipped:-']);
     await r.close();
     r = await rig({ workerKey: 'another-key-invented-0123456789' });
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:fail:WORKER_KEY_REFUSED', 'livekit:skipped:-']);
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:fail:WORKER_KEY_REFUSED', 'livekit:skipped:-', 'livekit_join:skipped:-']);
     await r.close();
     r = await rig({ workerUrl: 'http://127.0.0.1:9' });
-    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:fail:WORKER_UNREACHABLE', 'livekit:skipped:-']);
+    expect(summary(await r.provider().diagnose(conformanceAuth('api_key'), live))).toEqual(['credential:pass:-', 'settings:pass:-', 'worker_key:pass:-', 'worker:fail:WORKER_UNREACHABLE', 'livekit:skipped:-', 'livekit_join:skipped:-']);
   });
 });
 
