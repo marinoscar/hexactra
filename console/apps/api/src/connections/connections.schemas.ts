@@ -32,7 +32,7 @@ export class AuthorizeConnectionDto extends createZodDto(authorizeSchema) {}
 export const updateConnectionSchema = z
   .object({
     label: label.optional(),
-    capabilities: z.array(capability).max(CAPABILITIES.length).optional().describe('The full set of switches. Turning one off is immediate; adding one the provider has not granted starts an incremental consent (`consent.authorizeUrl`).'),
+    capabilities: z.array(capability).max(CAPABILITIES.length).optional().describe('The full set of switches. Turning one off is immediate; adding one the provider has not granted starts a consent for everything that will be on (`consent.authorizeUrl`).'),
     defaultFor: z.array(group).max(CAPABILITY_GROUPS.length).optional().describe('The groups (`mail`, `calendar`, `docs`, `contacts`) this account is the default for. At most one default per provider and group: it is taken from the other account.'),
     returnTo,
   })

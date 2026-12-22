@@ -129,7 +129,7 @@ export class ConnectionsController {
   @ApiOperation({
     summary: 'Rename a connection, change what it can do, or make it the default',
     description:
-      'Turning a capability off is immediate and local: the permission stays granted at the provider until you disconnect the account. Adding a capability the provider has not granted starts an incremental consent for just the extra permissions (`consent.authorizeUrl`, with the account as login hint, bound to this browser by a cookie set on this response); the switch comes on when the consent returns. `defaultFor` takes the default of those groups from the account that had it.',
+      'Turning a capability off is immediate and local: the permission stays granted at the provider until you disconnect the account. Adding a capability the provider has not granted starts a consent for everything that will be on (`consent.authorizeUrl`, with the account as login hint, bound to this browser by a cookie set on this response); the switch comes on when the consent returns. `defaultFor` takes the default of those groups from the account that had it.',
   })
   async update(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateConnectionDto, @Res({ passthrough: true }) reply: FastifyReply) {
     const r = await this.connections.update(userId, id, body);

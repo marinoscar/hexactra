@@ -7,7 +7,7 @@
 //   * No provider-specific type leaks out: every input and output is a plain object described by a zod schema here.
 //   * Every method is tagged `read` or `write` and with the capability it needs (METHODS below). A call whose connection lacks
 //     the capability fails with CAPABILITY_OFF before any network request; a capability the provider did not grant fails with
-//     PERMISSION_MISSING (the switch is on but the consent was not given: offer an incremental consent).
+//     PERMISSION_MISSING (the switch is on but the consent was not given: offer a new consent).
 //   * The limits live here (CapabilityLimits), not in callers: message text 50,000 characters, an attachment 10 MB, a sheet read
 //     5,000 cells, a list page 50. Text that exceeds a limit is cut and marked `truncated`.
 //   * Typed errors (CapabilityError) carry a code, a static message and a few safe fields, never text from a provider, because

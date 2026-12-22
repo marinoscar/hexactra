@@ -1,7 +1,7 @@
 // A FAKE connection provider for tests (E39.2, #599). Implements `ConnectionProviderAdapter` in memory, with no network: the real
 // Google and Microsoft adapters are E39.3 and E39.4. It checks what a real provider checks that matters to the console: the PKCE
 // verifier against the challenge of the authorize URL, a code used once, refresh tokens that ROTATE (a retired one is
-// `invalid_grant`), scopes the owner may un-tick, an incremental consent that returns only the added scopes, and a revoked grant.
+// `invalid_grant`), scopes the owner may un-tick, a consent that returns only the scopes asked, and a revoked grant.
 //
 // Every token carries a MARKER so a test can scan responses, audit rows, notifications, rows and logs for a leak.
 import { randomUUID } from 'node:crypto';
@@ -28,7 +28,6 @@ interface Pending {
   challenge: string;
   scopes: string[];
   loginHint: string | null;
-  incremental: boolean;
 }
 
 interface CodeInfo {
@@ -98,7 +97,7 @@ export class FakeConnectionProvider implements ConnectionProviderAdapter {
   }
 
   authorizeUrl(input: AuthorizeInput): string {
-    this.pending.set(input.state, { challenge: input.codeChallenge, scopes: [...input.scopes], loginHint: input.loginHint ?? null, incremental: input.incremental === true });
+    this.pending.set(input.state, { challenge: input.codeChallenge, scopes: [...input.scopes], loginHint: input.loginHint ?? null });
     const url = new URL(`https://fake-${this.id}.example.test/authorize`);
     url.searchParams.set('client_id', input.app.clientId);
     url.searchParams.set('redirect_uri', input.app.redirectUri);

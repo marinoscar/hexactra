@@ -80,7 +80,7 @@ Further Microsoft facts: the **client secret expires** (at most 24 months; every
 
 ## Permission sets per capability
 
-"Narrowest that works" for the operations the child issues plan. `inc.` = needs incremental consent when switched on later (every capability does, because the first consent asks only for the capabilities switched on at that time; Google: `include_granted_scopes=true`, Microsoft: request the union and let the user consent again). Tier is Google's: **N** non-sensitive, **S** sensitive, **R** restricted (restricted = what a verification would assess; unverified apps skip it but show the same warning).
+"Narrowest that works" for the operations the child issues plan. `inc.` = needs a new consent when switched on later (every capability does, because the first consent asks only for the capabilities switched on at that time; both: request the union; Google's `include_granted_scopes=true` did not cover the earlier permissions on a real account, E39.13 #1618 and let the user consent again). Tier is Google's: **N** non-sensitive, **S** sensitive, **R** restricted (restricted = what a verification would assess; unverified apps skip it but show the same warning).
 
 | Capability | Google scopes | Tier | Microsoft delegated | Notes |
 |---|---|---|---|---|

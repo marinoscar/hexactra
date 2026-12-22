@@ -17,7 +17,7 @@ import { McpToolsDialog } from '../connections/McpToolsDialog';
 import { ToolsToReview } from '../connections/ToolsToReview';
 import { SECTION_WORDS, outcomeBanner, type Outcome } from '../connections/words';
 import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
-import { getDiagnosticSummary, type DiagnosticSummary, type DiagnosticTarget } from '../diagnostics/api';
+import { diagnose, getDiagnosticSummary, type DiagnosticSummary, type DiagnosticTarget } from '../diagnostics/api';
 import { ErrorBanner, ListSkeleton, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
 import { AdminSetupHint } from '../ui/AdminSetupHint';
 import { PhoneSection, useVoiceSettings } from '../voice/PhoneSection';
@@ -108,6 +108,18 @@ export function ConnectionsPage() {
     const label = connections?.find((c) => c.id === banner.id)?.label ?? null;
     return outcomeBanner(banner.outcome, label, banner.missing);
   }, [banner, connections]);
+
+  // A new sign-in is tested straight away (E39.13), so the row says how the account works now, not how the last test went.
+  const checked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!canWrite || banner?.outcome !== 'connected' || !banner.id || checked.current === banner.id) return;
+    const c = connections?.find((x) => x.id === banner.id);
+    if (!c || c.provider === 'mcp') return;
+    checked.current = banner.id;
+    void diagnose(api, targetOf(c))
+      .catch(() => undefined) // the row then says "Not checked yet"
+      .then(() => loadHealth());
+  }, [api, banner, canWrite, connections, loadHealth]);
 
   // An MCP server that signed in with OAuth comes back with every tool off: the owner reviews them straight away.
   const reviewed = useRef<string | null>(null);

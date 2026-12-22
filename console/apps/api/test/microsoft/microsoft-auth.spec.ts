@@ -85,8 +85,8 @@ describe('the authorization URL', () => {
     expect(hinted.searchParams.get('prompt')).toBeNull();
   });
 
-  it('an incremental consent asks only the permission being added (plus the always-on ones)', () => {
-    const u = new URL(adapter.authorizeUrl({ ...input, scopes: adapter.scopesFor(['calendar_read']), incremental: true, loginHint: 'person-a@example.test' }));
+  it('asks exactly the permissions it is given (plus the always-on ones)', () => {
+    const u = new URL(adapter.authorizeUrl({ ...input, scopes: adapter.scopesFor(['calendar_read']), loginHint: 'person-a@example.test' }));
     const asked = u.searchParams.get('scope')!.split(' ');
     expect(asked).toContain('Calendars.Read');
     expect(asked).not.toContain('Mail.Read');

@@ -146,7 +146,7 @@ export class ConnectionsService {
     }
 
     // Turning a capability off is immediate and local (the permission stays granted at the provider until disconnect). Adding one the
-    // provider has not granted starts an incremental consent for just the extra permissions; the switch comes on when it returns.
+    // provider has not granted starts a consent for everything that will be on (E39.13); the switch comes on when it returns.
     let next = current;
     let consent: StartResult | null = null;
     if (input.capabilities) {
@@ -154,7 +154,7 @@ export class ConnectionsService {
       const needConsent = addedCapabilities(current, wanted).filter((c) => !granted.includes(c));
       next = wanted.filter((c) => current.includes(c) || granted.includes(c));
       if (needConsent.length > 0) {
-        consent = await this.flows.start(userId, { provider: row.provider as 'google' | 'microsoft', capabilities: wanted, loginHint: row.accountEmail, connectionId: row.id, alreadyGranted: granted, returnTo: input.returnTo });
+        consent = await this.flows.start(userId, { provider: row.provider as 'google' | 'microsoft', capabilities: wanted, loginHint: row.accountEmail, connectionId: row.id, returnTo: input.returnTo });
       }
     }
 

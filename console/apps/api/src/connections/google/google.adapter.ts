@@ -42,10 +42,9 @@ export class GoogleConnectionAdapter implements ConnectionProviderAdapter {
   }
 
   /**
-   * `access_type=offline` (a refresh token), `include_granted_scopes=true` (incremental consent: what the account already
-   * granted stays granted, and the consent screen asks only for the new scopes), `prompt=consent` only when a refresh token is
-   * needed (a new connection or a reconnect; an incremental consent keeps the one the account already has), `login_hint` for a
-   * known account.
+   * `access_type=offline` (a refresh token), `include_granted_scopes=true`, `prompt=consent` always (Google sends a refresh
+   * token for a repeated consent only then, and an older one lacks the new scopes: E39.13, #1618), `login_hint` for a known account.
+   * `include_granted_scopes` is not relied on: the scopes asked are always the full set the connection needs.
    */
   authorizeUrl(input: AuthorizeInput): string {
     const url = new URL(GOOGLE.authorize);
@@ -59,7 +58,7 @@ export class GoogleConnectionAdapter implements ConnectionProviderAdapter {
     p.set('code_challenge_method', 'S256');
     p.set('access_type', 'offline');
     p.set('include_granted_scopes', 'true');
-    if (!input.incremental) p.set('prompt', 'consent');
+    p.set('prompt', 'consent');
     if (input.loginHint) p.set('login_hint', input.loginHint);
     return url.toString();
   }

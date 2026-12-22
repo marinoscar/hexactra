@@ -284,7 +284,8 @@ describe('connecting accounts', () => {
 
   it('a write granted without its read is not switched on', async () => {
     const s = await login('conn-write-only');
-    const r = await connect(s, google, A, { capabilities: ['mail_send'] }, { deny: [fakeScopeOf('mail_read')] });
+    // an account connected nowhere: a grant of a connected one is never revoked (E39.13)
+    const r = await connect(s, google, { ...A, accountId: 'acct-write-only' }, { capabilities: ['mail_send'] }, { deny: [fakeScopeOf('mail_read')] });
     expect(r.location).toContain('connect=nothing_granted');
     expect(await list(s)).toEqual([]);
     expect(google.revoked.length).toBeGreaterThan(0);
@@ -309,7 +310,7 @@ describe('connecting accounts', () => {
     expect(renamed.data.connection.label).toBe('Office');
   });
 
-  it('no refresh token at all is refused, but a reconnect may reuse the one already stored', async () => {
+  it('a sign-in without a refresh token is refused, and changes nothing on a connected account', async () => {
     const s = await login('conn-norefresh');
     const refused = await connect(s, google, A, {}, { noRefreshToken: true });
     expect(refused.location).toContain('connect=no_refresh_token');
@@ -318,8 +319,9 @@ describe('connecting accounts', () => {
     const id = connectionId(ok.location);
     const before = (await store.refreshToken(s.userId, id))!;
     const second = await connect(s, google, A, { capabilities: ['mail_read', 'calendar_read'], loginHint: A.email }, { noRefreshToken: true });
-    expect(second.location).toContain('connect=connected');
+    expect(second.location).toContain('connect=no_refresh_token');
     expect(await store.refreshToken(s.userId, id)).toBe(before);
+    expect((await list(s)).find((c) => c.id === id)).toMatchObject({ status: 'active', capabilities: ['mail_read'] });
   });
 
   it('the provider answering with an error, or the owner saying no, is a closed outcome', async () => {
@@ -501,7 +503,7 @@ describe('changing what an account can do', () => {
     expect(back.data.connection.capabilities).toEqual(['mail_read', 'calendar_read']);
   });
 
-  it('adding a capability the provider has not granted starts an incremental consent for just the extra permissions, with the account as the login hint', async () => {
+  it('adding a capability the provider has not granted starts a consent for the full set (E39.13), with the account as the login hint', async () => {
     const { s, id } = await connected('conn-incr', google, A, ['mail_read']);
     const r = await call<{ connection: View; consent: { authorizeUrl: string } | null }>(s, 'PATCH', `/api/connections/${id}`, { capabilities: ['mail_read', 'docs_read'], returnTo: '/settings/connections' });
     expect(r.statusCode).toBe(200);
@@ -509,15 +511,31 @@ describe('changing what an account can do', () => {
     // not on yet: the switch comes on when the consent returns
     expect(r.data.connection.capabilities).toEqual(['mail_read']);
     const url = new URL(r.data.consent!.authorizeUrl);
-    expect(url.searchParams.get('scope')).toBe(fakeScopeOf('docs_read'));
+    expect(url.searchParams.get('scope')).toBe(`${fakeScopeOf('mail_read')} ${fakeScopeOf('docs_read')}`);
     expect(url.searchParams.get('login_hint')).toBe(A.email);
-    expect(google.authorizeCalls.at(-1)).toMatchObject({ incremental: true });
-    const { code, state } = google.consent(r.data.consent!.authorizeUrl, A, { noRefreshToken: true });
+    const { code, state } = google.consent(r.data.consent!.authorizeUrl, A);
     const res = await callback('google', { code, state }, cookieOf(r.headers['set-cookie']));
     expect(String(res.headers.location)).toBe(`/settings/connections?connect=connected&connection=${id}`);
     const view = (await list(s)).find((c) => c.id === id)!;
     expect(view.capabilities).toEqual(['mail_read', 'docs_read']);
     expect(view.granted).toEqual(['mail_read', 'docs_read']);
+  });
+
+  it('a consent signed in as the owner\'s other connected account does not revoke that account (E39.13)', async () => {
+    const { s, id } = await connected('conn-incr-both', google, A, ['mail_read']);
+    await connect(s, google, B, { capabilities: ['mail_read'] });
+    google.revoked.length = 0;
+    const r = await call<{ consent: { authorizeUrl: string } }>(s, 'PATCH', `/api/connections/${id}`, { capabilities: ['mail_read', 'calendar_read'] });
+    const { code, state } = google.consent(r.data.consent.authorizeUrl, B);
+    const res = await callback('google', { code, state }, cookieOf(r.headers['set-cookie']));
+    expect(String(res.headers.location)).toContain('connect=account_mismatch');
+    expect(google.revoked).toEqual([]);
+  });
+
+  it('a reconnect named by its account asks for what the connection has on too, so nothing is lost (E39.13)', async () => {
+    const { s, id } = await connected('conn-re-keep', google, A, ['mail_read', 'calendar_read']);
+    await connect(s, google, A, { capabilities: ['docs_read'], loginHint: A.email.toUpperCase() });
+    expect((await list(s)).find((c) => c.id === id)!.capabilities).toEqual(['mail_read', 'calendar_read', 'docs_read']);
   });
 
   it('an incremental consent signed in as a different account is refused and grafts nothing', async () => {
@@ -533,7 +551,7 @@ describe('changing what an account can do', () => {
   it('unticking the new permission at the consent leaves the switch off', async () => {
     const { s, id } = await connected('conn-incr-deny', google, A, ['mail_read']);
     const r = await call<{ consent: { authorizeUrl: string } }>(s, 'PATCH', `/api/connections/${id}`, { capabilities: ['mail_read', 'calendar_read'] });
-    const { code, state } = google.consent(r.data.consent.authorizeUrl, A, { deny: [fakeScopeOf('calendar_read')], noRefreshToken: true });
+    const { code, state } = google.consent(r.data.consent.authorizeUrl, A, { deny: [fakeScopeOf('calendar_read')] });
     const res = await callback('google', { code, state }, cookieOf(r.headers['set-cookie']));
     expect(String(res.headers.location)).toContain('missing=calendar_read');
     expect((await list(s)).find((c) => c.id === id)!.capabilities).toEqual(['mail_read']);

@@ -23,7 +23,7 @@ const kind = async (p: Promise<unknown>): Promise<string> => {
 };
 
 describe('authorizeUrl', () => {
-  it('asks for a refresh token on a new connection and not on an incremental consent', () => {
+  it('always asks for a refresh token (E39.13): an older one lacks what is added now', () => {
     const { adapter, app } = setup();
     const base = { app, state: 's', codeChallenge: 'c', scopes: adapter.scopesFor(['mail_read']) };
     const fresh = new URL(adapter.authorizeUrl({ ...base, loginHint: 'person-a@example.test' }));
@@ -31,8 +31,8 @@ describe('authorizeUrl', () => {
     expect(fresh.searchParams.get('access_type')).toBe('offline');
     expect(fresh.searchParams.get('include_granted_scopes')).toBe('true');
     expect(fresh.searchParams.get('login_hint')).toBe('person-a@example.test');
-    const inc = new URL(adapter.authorizeUrl({ ...base, incremental: true }));
-    expect(inc.searchParams.get('prompt')).toBeNull();
+    const inc = new URL(adapter.authorizeUrl(base));
+    expect(inc.searchParams.get('prompt')).toBe('consent');
     expect(inc.searchParams.get('login_hint')).toBeNull();
     expect(inc.searchParams.get('include_granted_scopes')).toBe('true');
     expect(inc.searchParams.get('client_secret')).toBeNull();
