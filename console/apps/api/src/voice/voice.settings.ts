@@ -18,7 +18,7 @@
 //     maxCallMinutes, maxHoldMinutes   the longest call (default 30) and the longest hold (default 20), in minutes.
 //     onOutOfBrief                     "When something is outside the goal": `transfer` (default) or `call_back`.
 //     recordCalls                      "Record call audio" (#1599), default OFF: the starting value of a new chat's and a new task's
-//                                      switch, and of a run started without `recordCalls` (API, CLI, MCP). The announcement rule holds.
+//                                      switch, and of a run started without `recordCalls` (API, CLI, MCP).
 //
 // A key is never a setting: it is the service credential `voice.<kind>_<id>` (`voice.auth.ts`). Registered before
 // `SettingsModule.forRoot()` composes the request bodies (the import in src/platform/platform.ts). The routes of this module validate
@@ -150,7 +150,7 @@ export const voiceUserSettingsSchema = z.object({
   maxCallMinutes: minutes.describe('The longest a call may last, in minutes (default 30).'),
   maxHoldMinutes: minutes.describe('The longest the agent stays on hold, in minutes (default 20).'),
   onOutOfBrief: z.enum(VOICE_OUT_OF_BRIEF).describe('When something is outside the goal: `transfer` (to you, the default) or `call_back` (the agent says you will call back).'),
-  recordCalls: z.boolean().describe("Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."),
+  recordCalls: z.boolean().describe("Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`."),
 });
 export type VoiceUserSettings = z.infer<typeof voiceUserSettingsSchema>;
 export const voiceUserSettingsPatchSchema = voiceUserSettingsSchema.partial();

@@ -55,7 +55,6 @@ interface WorkerTesting {
   verifySignature(key: Buffer, headers: Record<string, string>, method: string, path: string, body: string): boolean;
   IN_CALL_TOOL_NAMES: readonly string[];
   CALL_OUTCOMES: readonly string[];
-  FIXED_LINES: Readonly<Record<string, { recording: string }>>;
   RECORDING_PART_BYTES: number;
 }
 const WORKER_TESTING = join(__dirname, '../../../../../voice-worker/src/testing');
@@ -549,7 +548,7 @@ describe('VoiceWorkerLink: the event line', () => {
 describe('LiveKitCallEngineProvider: call audio (E64.19)', () => {
   const HANDLE_TOKEN = 'recording-handle-invented-0123456789abcdef';
 
-  it('without a handle from the console the worker neither announces nor records, even when the brief says record', async () => {
+  it('without a handle from the console the worker does not record, even when the brief says record', async () => {
     r = await rig();
     const p = r.provider();
     const asked: string[] = [];
@@ -578,7 +577,7 @@ describe('LiveKitCallEngineProvider: call audio (E64.19)', () => {
     expect(asked).toEqual([]);
   });
 
-  it('with a handle: the announcement first, then the audio goes to the console by that handle only, never on the event line', async () => {
+  it('with a handle: recorded from the answer without an announcement, and the audio goes to the console by that handle only, never on the event line', async () => {
     r = await rig();
     const p = r.provider();
     const settings = await p.settings();
@@ -589,12 +588,10 @@ describe('LiveKitCallEngineProvider: call audio (E64.19)', () => {
     const call = r.media.lastCall;
     call.events.answered();
     await until(() => call.recordingStarted);
-    expect(call.said[0]).toBe(worker.FIXED_LINES.en!.recording);
+    expect(call.said).toEqual([]);
     call.audio(Buffer.alloc(worker.RECORDING_PART_BYTES + 640, 3));
     await handle.hangUp('owner');
-    const events = await all;
-    const firstAgent = events.find((e) => e.type === 'turn' && e.speaker === 'agent');
-    expect(firstAgent).toMatchObject({ text: worker.FIXED_LINES.en!.recording });
+    await all;
     await until(() => r.recordingRequests.some((q) => q.url.endsWith('/complete')));
     expect(r.recordingRequests.map((q) => q.url)).toEqual([
       '/api/internal/voice-calls/v1/recording/parts/0',

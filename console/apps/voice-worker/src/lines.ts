@@ -3,15 +3,14 @@
 //
 //   FIXED_LINES      what the agent says in set situations: the answer to "are you a machine?", the transfer line (the worker says it
 //                    itself when a transfer starts, naming the owner's first name when the brief has it, E64.12), the call-back line,
-//                    the recording announcement (E64.19 says it first when the brief records), the voicemail message frame. The
-//                    instructions (`instructions.ts`) quote them to the model; the worker says the recording line itself.
+//                    the voicemail message frame. The instructions (`instructions.ts`) quote them to the model.
 //   CLOSING_LINES    what the worker says itself, only when it must end a call the model did not end (a limit, the console lost).
 //   VOICEMAIL_REPLY  what the worker asks the model when it reached a voicemail and the brief says `leave_message`.
 //
 // A test fails when a key is missing in one language or a line is empty (`test/languages.spec.ts`). Keep the keys.
 import type { VoiceLanguage } from './contract';
 
-export type FixedLine = 'machine' | 'transfer' | 'transfer_named' | 'call_back' | 'recording' | 'voicemail_frame';
+export type FixedLine = 'machine' | 'transfer' | 'transfer_named' | 'call_back' | 'voicemail_frame';
 
 /** `{reason}` in the voicemail frame is the model's own words: why it is calling, with no fact and no saved value. */
 export const FIXED_LINES: Readonly<Record<VoiceLanguage, Readonly<Record<FixedLine, string>>>> = {
@@ -20,7 +19,6 @@ export const FIXED_LINES: Readonly<Record<VoiceLanguage, Readonly<Record<FixedLi
     transfer: 'One moment, please. I am connecting you with the person I am calling for.',
     transfer_named: 'One moment, please. I am connecting you with {name}.',
     call_back: 'I need to check on that first. We will call you back. Thank you.',
-    recording: 'Please note that this call is being recorded.',
     voicemail_frame: 'Hello, this is an AI assistant calling on behalf of a customer about {reason}. We will call back. Thank you.',
   },
   es: {
@@ -28,7 +26,6 @@ export const FIXED_LINES: Readonly<Record<VoiceLanguage, Readonly<Record<FixedLi
     transfer: 'Un momento, por favor. Le comunico con la persona de parte de quien llamo.',
     transfer_named: 'Un momento, por favor. Le comunico con {name}.',
     call_back: 'Primero tengo que confirmarlo. Le devolveremos la llamada. Gracias.',
-    recording: 'Le informo que esta llamada se está grabando.',
     voicemail_frame: 'Hola, le habla un asistente de inteligencia artificial que llama de parte de un cliente por {reason}. Volveremos a llamar. Gracias.',
   },
 };

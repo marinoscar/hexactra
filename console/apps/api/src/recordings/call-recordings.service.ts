@@ -1,5 +1,5 @@
 // The audio of a run's phone calls (E64.19, #1522; console docs/recordings.md, "Call audio"). NOT masked: stored only when the run's
-// `record_calls` is on (the task's "Record call audio", or the start request's `recordCalls`), announced on the call, played only to
+// `record_calls` is on (the task's "Record call audio", or the start request's `recordCalls`), played only to
 // its owner, never in an export, a delivery, run files, agent storage, an agent tool, a model's context or Hexactra's MCP server.
 //
 //   handle     the console's decision, once per placed call: a short-lived signed upload handle for that call's recording, only when

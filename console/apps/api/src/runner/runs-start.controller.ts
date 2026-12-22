@@ -46,7 +46,7 @@ const startRunSchema = z.object({
   hostFallback: z.boolean().default(true),
   policyId: policyRefSchema.optional().describe("Run under this agent policy instead of the task's or the user's default."),
   record: z.boolean().default(false).describe('Record a video of the run\'s browser tab (epic #755). The video is not masked and is owner-only.'),
-  recordCalls: z.boolean().optional().describe("Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599); the call announces the recording."),
+  recordCalls: z.boolean().optional().describe("Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599)."),
   fileIds: fileIdsField.optional(),
   agentMode: agentModeField.optional(),
 });

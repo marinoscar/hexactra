@@ -80,8 +80,8 @@ export interface MediaCall {
   /** Drops every listener (the transfer point of a Join: the call is the owner's). Later listeners are the core's to refuse. */
   dropListeners(): Promise<void>;
   /**
-   * Starts recording the call audio into `sink` (E64.19: only when the brief's `record` is true, and only after the announcement was
-   * said): both parties mixed, as `CALL_AUDIO` says. Rejects when the adapter cannot record; the call goes on either way.
+   * Starts recording the call audio into `sink` (E64.19: only when the brief's `record` is true): both parties mixed, as `CALL_AUDIO` says. May wait a moment for the other party's audio; a
+   * `stopRecording` meanwhile ends the wait. Rejects when the adapter cannot record; the call goes on either way.
    */
   startRecording(sink: RecordingSink): Promise<void>;
   /** Stops writing into the sink (the transfer point of a Join, or the end of the call). Idempotent. */

@@ -25,10 +25,9 @@
 // value by label; the value comes back over `/secret`, is sent as tones and wiped. It never enters the model's context (the tool's
 // answer is a fixed text), an event (every turn is scrubbed of it as well) or a log line.
 //
-// Recording (E64.19, #1522): only when the brief's `record` is true and the console gave a recording handle. The fixed recording
-// line (`FIXED_LINES[language].recording`, `lines.ts`) is the call's first agent turn and is said before anything is recorded; if it
-// cannot be said, nothing is. The recording stops at the transfer point of a Join and at the end. A recorder error never changes the
-// call (`recording.ts`).
+// Recording (E64.19, #1522): only when the brief's `record` is true and the console gave a recording handle. It starts when the call is
+// answered and is not announced (the owner's decision, #1624). It stops at the transfer point of a Join and at the end. A recorder
+// error never changes the call (`recording.ts`).
 import { randomUUID } from 'node:crypto';
 
 import { ConsoleLink, type ConsoleLinkOptions, type Transport } from './console-link';
@@ -56,7 +55,7 @@ import {
 import { maskKeypadRuns } from './digits';
 import { soundsLikeGoodbye, soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } from './detect';
 import { assembleInstructions } from './instructions';
-import { CLOSING_LINES, FIXED_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
+import { CLOSING_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
 import type { Logger } from './log';
 import { DialError, type ListenGrant, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from './media';
 import { CallRecorder, fetchRecordingTransport, type RecorderOptions, type RecordingTransport } from './recording';
@@ -78,6 +77,9 @@ export interface CallTimings {
   link: Partial<ConsoleLinkOptions>;
   recorder?: Partial<RecorderOptions>;
 }
+
+/** How long the start of a recording may take: the other party's audio can reach the room a moment after the answer (#1624). */
+const RECORDING_START_MS = 10_000;
 
 export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, goodbyeSilenceMs: 6_000, goodbyeMaxMs: 6_000, link: {} };
 
@@ -126,8 +128,6 @@ export class CallSession {
   private endedPromise: Promise<void>;
   private resolveEnded!: () => void;
   private recorder: CallRecorder | null = null;
-  /** While the recording line is said, the media's own echo of it is not a turn (the core sent the fixed text). */
-  private announcing = false;
   private recordingDone: Promise<void> = Promise.resolve();
   /** The outcome of the model's `end_call`, while its goodbye is still being heard (#1622). */
   private saidEnd: CallOutcome | null = null;
@@ -276,7 +276,7 @@ export class CallSession {
     this.clear('ring');
     this.setStatus('answered');
     this.timer('call', this.req.brief.limits.maxMinutes * this.timings.minuteMs, () => void this.end('completed', { line: 'call_limit' }));
-    // Recording is off unless the owner switched it on for this call: then the announcement comes first.
+    // Recording is off unless the owner switched it on for this call: then it starts at the answer, unannounced (#1624).
     if (this.req.brief.record && this.media) await this.beginRecording(this.media);
     if (this.pendingJoin) void this.doJoin(this.pendingJoin);
   }
@@ -293,7 +293,7 @@ export class CallSession {
     }
   }
 
-  /** The announcement, then the recording. Nothing here can change the call. */
+  /** Starts the recording. Nothing here can change the call. */
   private async beginRecording(media: MediaCall): Promise<void> {
     const handle = this.req.console.recording;
     if (!handle) {
@@ -302,20 +302,10 @@ export class CallSession {
     }
     const recorder = new CallRecorder(handle, this.recordingTransport, this.logger, this.timings.recorder);
     this.recorder = recorder;
-    const line = FIXED_LINES[this.language].recording;
-    this.announcing = true;
-    this.emit({ type: 'turn', speaker: 'agent', text: line, at: at() });
-    const said = await this.within(() => media.say(line), this.timings.sayTimeoutMs);
-    this.announcing = false;
-    // The call ended, or a Join began, while the line was said: `end` or the transfer takes the recorder from here.
+    const started = await this.within(() => media.startRecording(recorder), RECORDING_START_MS);
+    // The call ended, or a Join began, while the recording started: `end` or the transfer takes the recorder from here.
     if (this.ended || this.joining || this.transferred) return;
-    if (!said) {
-      this.logger.log('warn', 'recording_not_announced', {});
-      this.recordingDone = recorder.stop('announcement_failed');
-      this.recorder = null;
-      return;
-    }
-    if (!(await this.within(() => media.startRecording(recorder), 5_000))) {
+    if (!started) {
       this.logger.log('warn', 'recording_not_available', {});
       this.recordingDone = recorder.stop('not_available');
       this.recorder = null;
@@ -336,7 +326,6 @@ export class CallSession {
 
   private onTurn(speaker: 'agent' | 'other', raw: string): void {
     if (this.ended || this.transferred || typeof raw !== 'string') return;
-    if (speaker === 'agent' && this.announcing) return;
     const text = cap(this.scrub(raw).trim(), TURN_TEXT_MAX);
     if (!text) return;
     // While the owner's phone rings the call stays `transferring`: the turns are kept, the status is not changed by them.

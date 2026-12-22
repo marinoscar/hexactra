@@ -1,11 +1,12 @@
-// Call audio recording in the worker (E64.19, #1522): off unless the brief says `record`, announced first, uploaded in parts by the
+// Call audio recording in the worker (E64.19, #1522): off unless the brief says `record`, started at the answer without an announcement (#1624), uploaded in parts by the
 // recording handle only (never on an event envelope), stopped at the transfer point of a Join, and a recorder error never changes the
 // call.
-import { CallRecorder, FakeRecordingStore, FIXED_LINES, MemoryLogger } from '../src/testing';
+import { startCallSchema } from '../src/contract';
+import { assembleInstructions, FIXED_RULES } from '../src/instructions';
+import { waitFor } from '../src/livekit/tracks';
+import { CallRecorder, FakeRecordingStore, MemoryLogger } from '../src/testing';
 import { RECORDING_PART_BYTES } from '../src/contract';
 import { RECORDING_TOKEN, RECORDING_URL, request, startWorker, TOKEN, tick, until, type Harness } from './support';
-
-const RECORDING_LINE = { en: FIXED_LINES.en.recording, es: FIXED_LINES.es.recording };
 
 let h: Harness;
 const FAST = { recorder: { retryMs: 1, attempts: 2 } };
@@ -27,7 +28,7 @@ const agentTurns = () => h.console.events().flatMap((e) => (e.type === 'turn' &&
 const pcm = (n: number, fill = 7) => Buffer.alloc(n, fill);
 
 describe('with record off', () => {
-  it('captures nothing: no sink, no part, no complete, no announcement', async () => {
+  it('captures nothing: no sink, no part, no complete', async () => {
     const call = await answered({ record: false });
     call.audio(pcm(RECORDING_PART_BYTES * 2));
     call.events.turn('agent', 'Hello, I am calling about the opening hours.');
@@ -43,20 +44,20 @@ describe('with record off', () => {
 });
 
 describe('with record on', () => {
-  it('the announcement is the first agent turn and is said before the recording starts', async () => {
-    const call = await answered({ record: true });
+  it.each(['en', 'es'] as const)('%s: starts at the answer; the worker announces nothing and the transcript holds only what was said', async (language) => {
+    const call = await answered({ record: true, language });
     await until(() => call.recordingStarted);
-    expect(call.said[0]).toBe(RECORDING_LINE.en);
-    expect(agentTurns()[0]).toBe(RECORDING_LINE.en);
+    expect(call.said).toEqual([]);
+    expect(agentTurns()).toEqual([]);
     call.events.turn('agent', 'I am calling about the opening hours.');
-    await until(() => agentTurns().length === 2);
-    expect(agentTurns()).toEqual([RECORDING_LINE.en, 'I am calling about the opening hours.']);
+    await until(() => agentTurns().length === 1);
+    expect(agentTurns()).toEqual(['I am calling about the opening hours.']);
   });
 
-  it('says it in the call language', async () => {
-    const call = await answered({ record: true, language: 'es' });
-    await until(() => call.recordingStarted);
-    expect(call.said[0]).toBe(RECORDING_LINE.es);
+  it.each(['en', 'es'] as const)('%s: the agent does not deny the recording when asked; without recording the model is told nothing of it', (language) => {
+    const text = (record: boolean) => assembleInstructions(startCallSchema.parse(request({ brief: { record, language } })).brief);
+    expect(text(true)).toContain(FIXED_RULES[language].recorded);
+    expect(text(false)).not.toContain(FIXED_RULES[language].recorded);
   });
 
   it('uploads whole parts in order by the recording handle, then the rest, then complete; never on an envelope', async () => {
@@ -166,22 +167,6 @@ describe('a secret typed while recording (E64.11)', () => {
 });
 
 describe('a recorder error never changes the call', () => {
-  it('a line that cannot be said: nothing is recorded, the call goes on', async () => {
-    h = await startWorker(FAST);
-    h.media.failNextSay();
-    expect((await h.post('/calls', request({ brief: { record: true } }))).status).toBe(202);
-    await until(() => h.media.dials === 1);
-    const call = h.media.lastCall;
-    call.events.answered();
-    expect(await h.recordings.waitForComplete()).toEqual({ note: 'announcement_failed' });
-    expect(call.recordingActs).toEqual([]);
-    call.events.turn('other', 'Hello?');
-    await until(() => h.console.statuses().includes('talking'));
-    expect(call.hungUp).toBe(false);
-    call.events.closed('remote_hangup');
-    expect((await h.console.waitForEnd()).outcome).toBe('completed');
-  });
-
   it('an adapter that cannot record: the call goes on, the recording says why', async () => {
     h = await startWorker(FAST);
     h.media.failNextRecording();
@@ -240,5 +225,23 @@ describe('CallRecorder', () => {
     r.write(pcm(151));
     await r.stop();
     expect(store.parts.map((p) => p.bytes.length)).toEqual([100, 50]);
+  });
+});
+
+describe('waiting for the audio at the answer (#1624)', () => {
+  it('gives the tracks once they are there', async () => {
+    let track: string | null = null;
+    setTimeout(() => (track = 'audio'), 20);
+    await expect(waitFor(() => track, () => true, 2_000, 5)).resolves.toBe('audio');
+  });
+
+  it('gives up after the limit, and at once when the recording was stopped meanwhile, also when the audio came', async () => {
+    await expect(waitFor(() => null, () => true, 20, 5)).rejects.toThrow('no audio track');
+    let wanted = true;
+    let track: string | null = null;
+    const waiting = waitFor(() => track, () => wanted, 5_000, 5);
+    wanted = false;
+    track = 'audio';
+    await expect(waiting).rejects.toThrow('stopped');
   });
 });

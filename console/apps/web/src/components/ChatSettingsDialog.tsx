@@ -101,7 +101,7 @@ export function ChatSettingsDialog({ open, chat, onClose, onSave }: ChatSettings
                 label="Record call audio"
               />
               <FormHelperText id="chat-record-calls-help" sx={{ mt: 0 }}>
-                The agent says the call is recorded first. Play it afterwards on the run's page; only you can. Some states require every party's consent.
+                The agent does not announce it. Play it afterwards on the run's page; only you can. Some states require every party's consent.
               </FormHelperText>
             </Box>
           )}

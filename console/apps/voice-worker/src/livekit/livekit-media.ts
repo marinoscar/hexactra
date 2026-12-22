@@ -22,7 +22,7 @@
 //   6. hang-up deletes the room, which ends every leg at once;
 //   7. Listen in (E64.13): a hidden, subscribe-only room token per listener (`listen-token.ts`), 2 minutes to connect; at the transfer
 //      point of a Join every listener is removed from the room (`dropListeners`), and deleting the room at the end removes the rest.
-//   8. recording (E64.19, only when the core asks, after the announcement): the agent's own published audio track and the callee's
+//   8. recording (E64.19, only when the core asks, from the answer on): the agent's own published audio track and the callee's
 //      track, each read as 16 kHz mono PCM (`AudioStream`), mixed by rtc-node's `AudioMixer` in 100 ms blocks and written to the core's
 //      sink. The worker records itself, NOT through LiveKit Egress: Egress uploads to a cloud bucket with its own storage credentials,
 //      and call audio must reach the console only by the call's short-lived recording handle. The owner's leg (Join) and
@@ -37,6 +37,7 @@ import type { Logger } from '../log';
 import { CALL_AUDIO, LIVEKIT_URL, type CheckResult, type EndDetail, type EndFailure, type LiveKitProject } from '../contract';
 import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from '../media';
 import { mintListenToken } from './listen-token';
+import { waitFor } from './tracks';
 import { withReserve, type ReserveStats } from './voice-reserve';
 
 export interface LiveKitConfig {
@@ -200,6 +201,9 @@ export const bargeInVad = (): inference.VAD => new inference.VAD({ model: 'siler
 
 /** How long the recorder waits for a track that is late before it writes silence for it (#1622; the library's 100 ms cut words). */
 export const RECORD_LATE_MS = 400;
+
+/** How long a recording waits for both parties' audio to be on the line (#1624). Below the core's own limit. */
+const RECORD_TRACKS_MS = 8_000;
 
 /** The agent is taken as finished speaking after this long without its voice playing (it may pause between two sentences). */
 const SPOKEN_QUIET_MS = 700;
@@ -385,7 +389,10 @@ export class LiveKitMedia implements MediaAdapter {
     }, 10_000);
 
     let mixer: AudioMixer | null = null;
+    /** Counts starts and stops: a start still waiting for the audio gives up when the recording was stopped meanwhile (a Join). */
+    let recordRun = 0;
     const stopRecording = async () => {
+      recordRun += 1;
       const m = mixer;
       mixer = null;
       await m?.aclose().catch(() => undefined);
@@ -474,10 +481,17 @@ export class LiveKitMedia implements MediaAdapter {
       },
       startRecording: async (sink) => {
         if (mixer) return;
-        const callee = [...room.remoteParticipants.values()].find((p) => p.identity === CALLEE);
-        const theirs = audioTrack(callee?.trackPublications);
-        const ours = audioTrack(room.localParticipant?.trackPublications);
-        if (!theirs || !ours) throw new Error('no audio track to record');
+        const run = (recordRun += 1);
+        const { theirs, ours } = await waitFor(
+          () => {
+            const callee = [...room.remoteParticipants.values()].find((p) => p.identity === CALLEE);
+            const theirs = audioTrack(callee?.trackPublications);
+            const ours = audioTrack(room.localParticipant?.trackPublications);
+            return theirs && ours ? { theirs, ours } : null;
+          },
+          () => run === recordRun,
+          RECORD_TRACKS_MS,
+        );
         const m = new AudioMixer(CALL_AUDIO.sampleRate, CALL_AUDIO.channels, { blocksize: CALL_AUDIO.sampleRate / 10, streamTimeoutMs: RECORD_LATE_MS });
         m.addStream(new AudioStream(theirs, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
         m.addStream(new AudioStream(ours, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));

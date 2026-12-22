@@ -751,7 +751,7 @@
     },
     {
       "id": "runs.calls.recording",
-      "description": "A phone call's audio recording (E64.19, #1522): kept only when the owner chose Record calls, announced on the call; its status, playback by a 15-minute link, and Delete. Not masked, owner-only",
+      "description": "A phone call's audio recording (E64.19, #1522): kept only when the owner chose Record calls; its status, playback by a 15-minute link, and Delete. Not masked, owner-only",
       "rest": [
         "GET /api/runs/{id}/calls/{callId}/recording",
         "DELETE /api/runs/{id}/calls/{callId}/recording"

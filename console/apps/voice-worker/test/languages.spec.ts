@@ -45,7 +45,7 @@ describe('every fixed line and rule exists in both languages', () => {
   });
 
   it('the fixed lines named by the issue are all there', () => {
-    expect(Object.keys(FIXED_LINES.en).sort()).toEqual(['call_back', 'machine', 'recording', 'transfer', 'transfer_named', 'voicemail_frame']);
+    expect(Object.keys(FIXED_LINES.en).sort()).toEqual(['call_back', 'machine', 'transfer', 'transfer_named', 'voicemail_frame']);
     expect(Object.keys(CLOSING_LINES.en).sort()).toEqual(['call_limit', 'console_lost', 'hold_limit', 'owner_no_answer']);
   });
 

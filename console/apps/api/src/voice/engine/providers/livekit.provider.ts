@@ -322,7 +322,7 @@ export class LiveKitCallEngineProvider implements CallEngineProvider {
     if (status!.status === 401) fail(new VoiceError('NOT_CONFIGURED', { reason: 'key_refused', httpStatus: 401 }));
     if (status!.status !== 200) fail(new VoiceError('PROVIDER_UNREACHABLE', { reason: 'worker', httpStatus: status!.status }));
 
-    // Recording happens only with a handle: without one the worker records nothing (and says no announcement).
+    // Recording happens only with a handle: without one the worker records nothing.
     const recording = await this.recordingHandle(brief, s.callbackUrl);
     const id = workerCallId(brief.callId);
     const ch = this.link.open(id);

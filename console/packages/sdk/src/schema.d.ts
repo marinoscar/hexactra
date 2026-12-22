@@ -13608,7 +13608,7 @@ export interface components {
                  * @enum {string}
                  */
                 onOutOfBrief: "transfer" | "call_back";
-                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. */
                 recordCalls: boolean;
             };
             serviceCredentials?: {
@@ -13808,7 +13808,7 @@ export interface components {
                  * @enum {string}
                  */
                 onOutOfBrief: "transfer" | "call_back";
-                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. */
                 recordCalls: boolean;
             };
             serviceCredentials?: {
@@ -13997,7 +13997,7 @@ export interface components {
                  * @enum {string}
                  */
                 onOutOfBrief?: "transfer" | "call_back";
-                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. */
                 recordCalls?: boolean;
             } | null;
             serviceCredentials?: {
@@ -15704,7 +15704,7 @@ export interface components {
                      * @enum {string}
                      */
                     onOutOfBrief: "transfer" | "call_back";
-                    /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                    /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. */
                     recordCalls: boolean;
                 };
                 serviceCredentials?: {
@@ -23283,7 +23283,7 @@ export interface components {
              */
             recordVideo?: boolean;
             /**
-             * @description Record the audio of this task's phone calls (E64.16). Off by default; the call announces the recording. A run copies it when it is created (a run start's `recordCalls` overrides it for that run).
+             * @description Record the audio of this task's phone calls (E64.16). Off by default. A run copies it when it is created (a run start's `recordCalls` overrides it for that run).
              * @default false
              */
             recordCalls?: boolean;
@@ -23614,7 +23614,7 @@ export interface components {
             }[];
             /** @description Record a video of each run's browser tab (epic #755). Off by default. The video is NOT masked (a card number or an address on the page is visible), is played only by the owner on the run page, is never exported or delivered, and is deleted after the admin's retention period (30 days by default). */
             recordVideo?: boolean;
-            /** @description Record the audio of this task's phone calls (E64.16). Off by default; the call announces the recording. A run copies it when it is created (a run start's `recordCalls` overrides it for that run). */
+            /** @description Record the audio of this task's phone calls (E64.16). Off by default. A run copies it when it is created (a run start's `recordCalls` overrides it for that run). */
             recordCalls?: boolean;
             /** @description Instructions for this task's phone calls (E64.16): tone, how to introduce yourself, what to say about the AI. At most 2000 characters; empty or null uses the owner's default. Guidance, like a skill: it widens nothing, never holds Secret Material (a 400 `PHONE_INSTRUCTIONS_SECRET`), and never appears in a step, the trace, a log, a run export or a task file. */
             phoneInstructions?: string | null;
@@ -26826,7 +26826,7 @@ export interface components {
                  * @enum {string}
                  */
                 onOutOfBrief: "transfer" | "call_back";
-                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+                /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. */
                 recordCalls: boolean;
             };
             defaults: {
@@ -26858,7 +26858,7 @@ export interface components {
              * @enum {string}
              */
             onOutOfBrief?: "transfer" | "call_back";
-            /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording. */
+            /** @description Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. */
             recordCalls?: boolean;
         };
         ConnectedAppListResponseDto: {
@@ -28939,7 +28939,7 @@ export interface components {
              * @default false
              */
             record?: boolean;
-            /** @description Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599); the call announces the recording. */
+            /** @description Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599). */
             recordCalls?: boolean;
             /** @description Files of your agent storage to give the run, by id or handle (`POST /files` first), at most 10. Each must be yours, stored (`ready`) and not expired: otherwise nothing starts and the answer is `404 FILE_NOT_FOUND`, `410 FILE_EXPIRED`, `409 FILE_NOT_READY` or `409 FILES_OFF`. The agent sees each as a handle, a name, a type and a size. */
             fileIds?: string[];
@@ -29414,7 +29414,7 @@ export interface components {
             useSavedCards?: boolean;
             /** @description Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
             recordVideo?: boolean;
-            /** @description Record the audio of the chat's phone calls (#1599); the call announces the recording, and only the owner can play it. A new chat starts from the owner's Phone settings (off by default). */
+            /** @description Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default). */
             recordCalls?: boolean;
             /**
              * @deprecated
@@ -29587,7 +29587,7 @@ export interface components {
             useSavedCards?: boolean;
             /** @description Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
             recordVideo?: boolean;
-            /** @description Record the audio of the chat's phone calls (#1599); the call announces the recording, and only the owner can play it. A new chat starts from the owner's Phone settings (off by default). */
+            /** @description Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default). */
             recordCalls?: boolean;
             /**
              * @deprecated

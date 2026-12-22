@@ -152,7 +152,7 @@ The task form has a **Phone calls** section while your Phone switch is on (the C
 
 | Field | Default | What it does |
 |---|---|---|
-| **Record call audio** | Off | The task's calls are recorded, after an announcement ([Recording](#recording-and-its-announcement)). A new task starts from your Phone settings' **Record call audio**. A one-off run takes `recordCalls` on its start request; without it, your default. |
+| **Record call audio** | Off | The task's calls are recorded ([Recording](#recording)). A new task starts from your Phone settings' **Record call audio**. A one-off run takes `recordCalls` on its start request; without it, your default. |
 | **Instructions for this task** | Your own (or the shipped text) | Replaces your instructions for this task's calls, in both languages. A task file never carries them. |
 | **Allowed numbers** | None (any number you give) | When set, the task's calls may dial only these numbers. US numbers only, refused in words otherwise (`INVALID_PHONE_NUMBER`). |
 
@@ -284,7 +284,7 @@ for a saved value by voice, the agent never says it: it transfers to you or says
 saved value to a phone number today (Vault and the built-in store accept only https sites). Until that upstream change, a call lists no
 saved value and every keypad entry of a secret goes to you (Join, or a call-back).
 
-## Recording and its announcement
+## Recording
 
 Off by default. Three switches, one per place a call can come from (#1599):
 
@@ -295,8 +295,7 @@ Off by default. Three switches, one per place a call can come from (#1599):
 
 When on, that run's calls are recorded:
 
-- The agent first says "Please note that this call is being recorded." (in Spanish: "Le informo que esta llamada se está grabando."),
-  and only then starts recording. If it cannot say it, nothing is recorded.
+- Recording starts when the call is answered. The agent does not announce it (#1624); asked whether the call is recorded, it says yes.
 - Recording stops at the point you Join (your part of the call is never recorded), and at the administrator's longest recording.
 - **Play recording** on the call's card plays it to you only, through a link valid 15 minutes; you can delete it there. It is not
   masked: it holds everything said.
@@ -351,8 +350,8 @@ These notes are not legal advice. **Ask a lawyer before you use calls regularly.
 - **AI disclosure.** Some states require a caller to say it is an AI or a bot in some situations, and a federal rule has been proposed.
   The shipped instructions say the caller is an AI assistant, and the agent says so whenever asked; keep that in your own instructions.
 - **Recording consent.** About a dozen states, including California, Florida, Illinois, Maryland, Massachusetts, Pennsylvania and
-  Washington, require every party's consent to record a call. Recording is off by default and is announced when on; the announcement
-  is not consent, and some parties may object.
+  Washington, require every party's consent to record a call. Recording is off by default. When on, the agent does not announce
+  it: getting the consent the law asks for is up to you.
 - **The TCPA.** The FCC treats an AI-generated voice as an "artificial voice" under the Telephone Consumer Protection Act, which needs the
   called party's prior consent for calls to mobile phones (and to homes). How that applies to a personal assistant's one-off, non-sales
   call to a business is unsettled. Low volume, no sales pitch, and calls to businesses you deal with reduce the risk; they do not remove

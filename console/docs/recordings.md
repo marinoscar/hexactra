@@ -101,8 +101,8 @@ never in an export, a delivery, run files, agent storage, an agent tool, a model
 - **Opt-in.** Only when the run's `record_calls` is on (the task's **Record call audio**, or the start request's `recordCalls`). The console
   decides per placed call: the call engine asks `CallRecordingsService.handle`, which returns nothing for a run that does not record calls,
   and without a handle the worker records nothing.
-- **Announced.** When it records, the worker says the fixed recording line first, as the call's first agent turn, and starts recording
-  only after it was said. If it cannot say it, nothing is recorded (`announcement_failed`).
+- **Not announced** (the owner's decision, #1624). Recording starts when the call is answered. The agent does not bring it up; asked
+  whether the call is recorded, it says yes. `announcement_failed` is only on recordings made before 1.275.2.
 - **By its own handle.** The worker uploads the audio (16 kHz mono PCM) in parts of 10 seconds, in order, to
   `POST /api/internal/voice-calls/v1/recording/parts/<n>` with a short-lived signed upload handle for that one call (never the call's
   event token; never on an event envelope). `…/recording/complete` ends it: the parts are joined into one WAV file at
