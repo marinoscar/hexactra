@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A refused call says why** (#1620, console 1.273.3). A call the phone network refused in 2 to 5 seconds was reported as "nobody answered", with no reason: the worker took the other party's leg closing for an unanswered call and dropped the error with the SIP status.
+  - **It is now `failed` with the reason and the SIP status,** and a 403 says that a Telnyx trial account calls only its own verified number.
+  - **The agent does not dial a refused number twice** in the same run: the result tells it not to.
 - **Adding a permission to an account keeps the ones it had** (#1618, console 1.273.2). After **Change what it can do** added Contacts to a Google account, mail, calendar and documents stopped working until a full Reconnect.
   - **The consent asks for everything that will be on**, not only the new permission, and Hexactra records what the provider returned instead of adding it to the old list. Leave every permission ticked on Google's page: one you untick is switched off, and the page says so.
   - **A reconnect no longer revokes the old sign-in at the provider,** because at Google that can end the new one too. Disconnect still revokes.

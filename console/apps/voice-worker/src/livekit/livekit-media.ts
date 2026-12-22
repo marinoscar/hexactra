@@ -35,7 +35,7 @@ import { AccessToken, RoomServiceClient, ServerError, SipCallError, SipClient } 
 
 import type { Logger } from '../log';
 import { CALL_AUDIO, LIVEKIT_URL, type CheckResult, type EndDetail, type EndFailure, type LiveKitProject } from '../contract';
-import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
+import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from '../media';
 import { mintListenToken } from './listen-token';
 
 export interface LiveKitConfig {
@@ -125,6 +125,47 @@ export function dialEnd(e: unknown, elapsedMs = Number.POSITIVE_INFINITY): 'busy
   if (code === 486 || code === 600) return 'busy';
   if (code === 408 || code === 480 || code === 487) return elapsedMs < NEVER_RANG_MS && code !== 487 ? 'failed' : 'no_answer';
   return typeof code === 'number' ? 'failed' : 'lost';
+}
+
+/** How long the dial's own result is waited for once the other party has left the room unanswered. */
+export const DIAL_RESULT_GRACE_MS = 5_000;
+
+/**
+ * How the callee's leg ends (#1620). LiveKit puts the other party in the room while it still dials, so a refused dial shows twice: the
+ * participant leaves, then the dial fails with the SIP status. Only the second says why. Before an answer, a leave therefore waits for
+ * the dial's result; without one in time, a leave within `NEVER_RANG_MS` is a refusal and a later one was not answered.
+ */
+export function watchCallee(on: { answered: () => void; close: (how: MediaClose, detail?: EndDetail) => void; failed?: (how: MediaClose, ms: number, e: unknown) => void }, graceMs = DIAL_RESULT_GRACE_MS, now: () => number = Date.now) {
+  const dialledAt = now();
+  let leftAt: number | null = null;
+  let answered = false;
+  let grace: NodeJS.Timeout | undefined;
+  return {
+    /** The callee's participant left the room. */
+    left(): void {
+      if (answered) return on.close('remote_hangup');
+      if (leftAt !== null) return;
+      leftAt = now();
+      const ms = leftAt - dialledAt;
+      grace = setTimeout(() => (ms < NEVER_RANG_MS ? on.close('failed', { failure: 'sip_refused' }) : on.close('no_answer')), graceMs);
+      grace.unref();
+    },
+    /** The dial succeeded: the other party answered (and may have hung up already). */
+    answered(): void {
+      clearTimeout(grace);
+      answered = true;
+      on.answered();
+      if (leftAt !== null) on.close('remote_hangup');
+    },
+    /** The dial failed. */
+    failed(e: unknown): void {
+      clearTimeout(grace);
+      const ms = (leftAt ?? now()) - dialledAt;
+      const how = dialEnd(e, ms);
+      on.failed?.(how, ms, e);
+      on.close(how, dialEndDetail(how, e));
+    },
+  };
 }
 
 /**
@@ -268,8 +309,9 @@ export class LiveKitMedia implements MediaAdapter {
       throw new DialError(true, 'failed', { failure: stage });
     }
 
+    let callee: ReturnType<typeof watchCallee> | null = null;
     room.on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => {
-      if (p.identity === CALLEE) close('remote_hangup');
+      if (p.identity === CALLEE) callee?.left();
       // After the agent left, the owner hanging up ends the call for the other party too.
       else if (p.identity === OWNER && left) close('remote_hangup');
     });
@@ -284,12 +326,19 @@ export class LiveKitMedia implements MediaAdapter {
 
     // THE dial. Never retried.
     events.ringing();
-    const dialledAt = Date.now();
     const answeredAt = { t: 0 };
-    void dialOne(req.to, CALLEE, req.ringTimeoutMs).then(
-      () => {
+    const watch = watchCallee({
+      answered: () => {
         answeredAt.t = Date.now();
         events.answered();
+      },
+      close,
+      failed: (how, ms, e) => this.logger.log('warn', 'sip_dial_ended', { how, ms, login: req.telephony.auth.kind === 'sip_login', ...errorFacts(e) }),
+    });
+    callee = watch;
+    void dialOne(req.to, CALLEE, req.ringTimeoutMs).then(
+      () => {
+        watch.answered();
         // LiveKit's answering-machine detection (`voice.AMD`, documented for Node): a voicemail greeting or a menu. Its failure
         // changes nothing: the core's phrase lists (`detect.ts`) still apply.
         void (async () => {
@@ -304,12 +353,7 @@ export class LiveKitMedia implements MediaAdapter {
           }
         })();
       },
-      (e: unknown) => {
-        const elapsedMs = Date.now() - dialledAt;
-        const how = dialEnd(e, elapsedMs);
-        this.logger.log('warn', 'sip_dial_ended', { how, ms: elapsedMs, login: req.telephony.auth.kind === 'sip_login', ...errorFacts(e) });
-        close(how, dialEndDetail(how, e));
-      },
+      (e: unknown) => watch.failed(e),
     );
     const usage = setInterval(() => {
       if (answeredAt.t) events.usage(Math.round((Date.now() - answeredAt.t) / 1000), null);

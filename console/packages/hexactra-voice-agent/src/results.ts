@@ -35,6 +35,7 @@ export const CALL_SENTENCES = {
   oneAtATime: 'Not run: a call is already in progress. Wait for its result.',
   sensitive: 'Refused: the goal or a fact looks like it holds a password, a code, a card number or another secret, so no call was placed. A secret is never part of a call brief.',
   badBrief: 'Refused: the call could not be prepared from this goal and these facts, so no call was placed. Keep the goal under 1,000 characters and at most 20 facts of 300 characters.',
+  noRetry: 'Do not call this number again in this run: it would fail the same way. Tell the owner why.',
   unknown:
     'The outcome of the call is not known: it may have been placed, and the other party may have heard it. Do not call this number again in this run. Tell the owner what you know, and let them check.',
 } as const;
@@ -118,7 +119,7 @@ export function cleanExcerpt(raw: unknown, max: number): string {
  * `CALL_CLOSE`: the summary, what they reported, the transcript excerpt.
  */
 export function formatCall(result: CallResult, to: string, voicemail: 'hang_up' | 'leave_message'): string {
-  const head = [outcomeLine(result.outcome, to, result.durationS, voicemail), ...(result.failure ? [`Why: ${result.failure}`] : []), ...(result.callId !== 'unknown' ? [`Call id: ${result.callId}.`] : [])];
+  const head = [outcomeLine(result.outcome, to, result.durationS, voicemail), ...(result.failure ? [`Why: ${result.failure}`, CALL_SENTENCES.noRetry] : []), ...(result.callId !== 'unknown' ? [`Call id: ${result.callId}.`] : [])];
   const body: string[] = [];
   if (result.summary) body.push(`Summary: ${result.summary}`);
   const entries = Object.entries(result.reported);
