@@ -221,6 +221,10 @@ Do not agree to any new service, plan or charge.
 - The agent introduces itself as your instructions say. Asked whether it is a person or a machine, it says it is an AI assistant.
 - **How it sounds**: it speaks at an unhurried pace in short, everyday sentences, says a brief "mm-hmm" while the other person talks,
   and stops when they start talking (the worker cuts its audio as soon as it hears them). Your own instructions can adjust the tone.
+- **A steady voice** (#1622): the live voice arrives in real time, so the worker holds 240 ms before the agent starts to speak, and up
+  to 400 ms after it ran dry. When a call still breaks up, look at the worker's `voice_pacing` log line at the end of the call: `dry` is
+  how often the voice arrived too late, `late_ms` and `worst_ms` by how much (a slow network or a busy server).
+- **The goodbye**: after `end_call` the worker lets the agent finish its sentence, at most 6 seconds. Stop hangs up at once.
 - **Background noise**: the other party's line is cleaned by LiveKit's noise cancellation (LiveKit Cloud) before the voice model hears
   it, and the agent does not answer a cough, music or a nearby conversation. There is nothing to set.
 - **Phone menus**: it listens and presses keys. Menus in English and Spanish ("Para español, oprima 2") are recognised.

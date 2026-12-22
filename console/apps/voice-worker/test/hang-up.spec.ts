@@ -49,3 +49,50 @@ describe('hanging up when the goal is done (#1610)', () => {
     for (const t of ['Hello, how can I help?', 'Could you tell me the weather?', 'The byline says cloudy.']) expect(soundsLikeGoodbye(t)).toBe(false);
   });
 });
+
+describe('the goodbye is heard to the end (#1622)', () => {
+  async function speaking(goodbyeMaxMs = 5_000) {
+    h = await startWorker({ goodbyeMaxMs });
+    let finish!: () => void;
+    h.media.speaking = new Promise((r) => (finish = r));
+    expect((await h.post('/calls', request({}))).status).toBe(202);
+    await until(() => h.media.dials === 1);
+    const call = h.media.lastCall;
+    call.events.answered();
+    await until(() => h.console.statuses().includes('answered'));
+    return { call, finish };
+  }
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('end_call hangs up when the agent finished speaking, not before', async () => {
+    const { call, finish } = await speaking();
+    await call.callTool('end_call', { outcome: 'completed' });
+    await pause(60);
+    expect(call.hungUp).toBe(false);
+    finish();
+    expect((await h.console.waitForEnd()).outcome).toBe('completed');
+    expect(call.hungUp).toBe(true);
+  });
+
+  it('it waits no longer than the limit', async () => {
+    const { call } = await speaking(50);
+    await call.callTool('end_call', { outcome: 'completed' });
+    expect((await h.console.waitForEnd()).outcome).toBe('completed');
+    expect(call.hungUp).toBe(true);
+  });
+
+  it('Stop during the goodbye hangs up at once', async () => {
+    const { call } = await speaking();
+    await call.callTool('end_call', { outcome: 'completed' });
+    await h.post(`/calls/${call.request.callId}/hangup`, { reason: 'stopped' });
+    expect((await h.console.waitForEnd()).outcome).toBe('stopped');
+    expect(call.hungUp).toBe(true);
+  });
+
+  it('the other party hanging up during the goodbye keeps the outcome the model gave', async () => {
+    const { call } = await speaking();
+    await call.callTool('end_call', { outcome: 'voicemail' });
+    call.events.closed('remote_hangup');
+    expect((await h.console.waitForEnd()).outcome).toBe('voicemail');
+  });
+});

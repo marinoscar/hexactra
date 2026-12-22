@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The agent's voice does not break up on a call** (#1622, console 1.273.6). The live voice arrives in real time and was played with nothing held in reserve, so every late piece was a hole in a word.
+  - The worker now holds a quarter of a second before the agent starts to speak, and a little more if the voice still runs dry.
+  - **The agent's goodbye is heard to the end** before it hangs up. Stop still hangs up at once.
+  - The recording no longer adds short silences of its own.
 - **A refused call says why** (#1620, console 1.273.3). A call the phone network refused in 2 to 5 seconds was reported as "nobody answered", with no reason: the worker took the other party's leg closing for an unanswered call and dropped the error with the SIP status.
   - **It is now `failed` with the reason and the SIP status,** and a 403 says that a Telnyx trial account calls only its own verified number.
   - **The agent does not dial a refused number twice** in the same run: the result tells it not to.
