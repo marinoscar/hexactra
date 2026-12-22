@@ -50,14 +50,6 @@ const VOICEMAIL = [
   'buzon de voz',
 ].map(norm);
 
-/** The recording announcement as the agent may word it (#1624). */
-const RECORDING = ['call is being recorded', 'llamada se esta grabando', 'llamada esta siendo grabada'].map(norm);
-
-export const saysRecorded = (text: string): boolean => {
-  const t = ` ${norm(text)} `;
-  return RECORDING.some((p) => t.includes(` ${p} `));
-};
-
 /** A closing line (#1610): the agent's own goodbye, after which the worker hangs up if nobody speaks. */
 const GOODBYE = [
   'goodbye',

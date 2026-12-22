@@ -96,7 +96,7 @@ const taskFields = {
   // Phone calls (E64.16, #1519): per-task opt-ins, accepted and stored whether or not the owner's phone is switched on.
   recordCalls: z
     .boolean()
-    .describe("Record the audio of this task's phone calls (E64.16). Off by default; the call announces the recording. A run copies it when it is created (a run start's `recordCalls` overrides it for that run)."),
+    .describe("Record the audio of this task's phone calls (E64.16). Off by default. A run copies it when it is created (a run start's `recordCalls` overrides it for that run)."),
   phoneInstructions: z
     .string()
     .max(PHONE_INSTRUCTIONS_MAX)

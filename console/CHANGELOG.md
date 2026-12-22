@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A call is recorded when the agent talks on after the announcement** (#1624, console 1.275.2). The worker waited for the agent's whole opening to end before it took the recording announcement as said, and gave up after 15 seconds: the other party was told the call was recorded, and nothing was. Recording now starts about a second after the announcement itself, so it also holds the start of the conversation.
+- **A recorded call is recorded from the start, without an announcement** (#1624, console 1.275.2). The worker first said that the call is recorded and waited for the agent's whole opening to end; after 15 seconds it gave up, and nothing was recorded. Recording now starts when the call is answered and the agent does not announce it. Asked whether the call is recorded, it says yes. Some states require every party's consent: see the legal notes in `docs/phone-calls.md`.
 - **The agent's voice does not break up on a call** (#1622, console 1.273.6). The live voice arrives in real time and was played with nothing held in reserve, so every late piece was a hole in a word.
   - The worker now holds a quarter of a second before the agent starts to speak, and a little more if the voice still runs dry.
   - **The agent's goodbye is heard to the end** before it hangs up. Stop still hangs up at once.

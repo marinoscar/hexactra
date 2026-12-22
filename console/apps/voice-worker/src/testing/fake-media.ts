@@ -12,7 +12,6 @@ import { randomBytes } from 'node:crypto';
 
 import type { CallEvent, CheckResult, LiveKitProject } from '../contract';
 import { DialError, type DialRequest, type ListenGrant, type MediaAdapter, type MediaCall, type MediaEvents } from '../media';
-import { waitSaid } from '../livekit/said';
 import type { RecordingSink } from '../recording';
 
 /** One listener the fake let in (E64.13): the grant as the LiveKit adapter mints it (`listenVideoGrant`), and whether it was dropped. */
@@ -66,8 +65,6 @@ export class FakeMedia implements MediaAdapter {
   ownerAnswers: 'answer' | 'no_answer' | 'fail' = 'answer';
   /** What `spoken` waits for: the agent's sentence in progress (nothing by default, #1622). */
   speaking: Promise<void> = Promise.resolve();
-  /** The agent's words as a live model streams them, for `announce` (absent: the line is said at once, #1624). */
-  agentWords: ((on: (text: string) => void) => () => void) | null = null;
   configured = true;
   /** What `/check` answers, and the projects it was asked about (#1591). */
   checkResult: CheckResult = 'ok';
@@ -160,16 +157,6 @@ export class FakeMedia implements MediaAdapter {
       reply: async (instruction) => {
         fake.replies.push(instruction);
         this.modelMessages.push(instruction);
-      },
-      announce: async (text, said, timeoutMs) => {
-        if (this.sayFails > 0) {
-          this.sayFails -= 1;
-          throw new Error('say failed');
-        }
-        fake.said.push(text);
-        if (!this.agentWords) return;
-        const words = this.agentWords;
-        await waitSaid({ words: (on) => words(on), said, spoken: this.speaking, settleMs: 0, timeoutMs });
       },
       spoken: () => this.speaking,
       sendDtmf: async (digits) => {

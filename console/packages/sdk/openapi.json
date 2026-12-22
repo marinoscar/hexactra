@@ -65238,7 +65238,7 @@
               },
               "recordCalls": {
                 "type": "boolean",
-                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
+                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`."
               }
             },
             "required": [
@@ -65999,7 +65999,7 @@
               },
               "recordCalls": {
                 "type": "boolean",
-                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
+                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`."
               }
             },
             "required": [
@@ -66836,7 +66836,7 @@
                   },
                   "recordCalls": {
                     "type": "boolean",
-                    "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
+                    "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`."
                   }
                 }
               },
@@ -74489,7 +74489,7 @@
                   },
                   "recordCalls": {
                     "type": "boolean",
-                    "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
+                    "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`."
                   }
                 },
                 "required": [
@@ -107169,7 +107169,7 @@
           "recordCalls": {
             "default": false,
             "type": "boolean",
-            "description": "Record the audio of this task's phone calls (E64.16). Off by default; the call announces the recording. A run copies it when it is created (a run start's `recordCalls` overrides it for that run)."
+            "description": "Record the audio of this task's phone calls (E64.16). Off by default. A run copies it when it is created (a run start's `recordCalls` overrides it for that run)."
           },
           "phoneInstructions": {
             "anyOf": [
@@ -108140,7 +108140,7 @@
           },
           "recordCalls": {
             "type": "boolean",
-            "description": "Record the audio of this task's phone calls (E64.16). Off by default; the call announces the recording. A run copies it when it is created (a run start's `recordCalls` overrides it for that run)."
+            "description": "Record the audio of this task's phone calls (E64.16). Off by default. A run copies it when it is created (a run start's `recordCalls` overrides it for that run)."
           },
           "phoneInstructions": {
             "anyOf": [
@@ -121509,7 +121509,7 @@
               },
               "recordCalls": {
                 "type": "boolean",
-                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
+                "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`."
               }
             },
             "required": [
@@ -121616,7 +121616,7 @@
           },
           "recordCalls": {
             "type": "boolean",
-            "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`. The call announces the recording."
+            "description": "Record call audio (default off): the starting value of a new chat's and a new task's switch, and of a run started without `recordCalls`."
           }
         },
         "additionalProperties": false
@@ -130245,7 +130245,7 @@
             "type": "boolean"
           },
           "recordCalls": {
-            "description": "Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599); the call announces the recording.",
+            "description": "Record the audio of this run's phone calls (E64.16). Absent: your Phone settings' Record call audio (off by default, #1599).",
             "type": "boolean"
           },
           "fileIds": {
@@ -131943,7 +131943,7 @@
           },
           "recordCalls": {
             "type": "boolean",
-            "description": "Record the audio of the chat's phone calls (#1599); the call announces the recording, and only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."
+            "description": "Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."
           },
           "connectionsMode": {
             "type": "string",
@@ -132414,7 +132414,7 @@
           },
           "recordCalls": {
             "type": "boolean",
-            "description": "Record the audio of the chat's phone calls (#1599); the call announces the recording, and only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."
+            "description": "Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."
           },
           "connectionsMode": {
             "type": "string",

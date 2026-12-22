@@ -421,7 +421,7 @@ export const TASKS_LIST_DEFAULT = 50;
 export const TASKS_LIST_GOAL_CHARS = 200;
 
 /** A task's phone fields (E64.16, #1519), as task_create and task_update take them. The server checks the numbers (`INVALID_PHONE_NUMBER`). */
-const recordCallsParam = z.boolean().describe("Record the audio of this task's phone calls (the call announces it). Off by default.");
+const recordCallsParam = z.boolean().describe("Record the audio of this task's phone calls. Off by default.");
 const phoneInstructionsParam = z.string().max(2000).nullable().describe("How the phone agent should speak on this task's calls (tone, introduction); empty or null uses the user's default. Never a password, code or account number.");
 const allowedNumbersParam = z.array(z.string().max(40)).max(20).describe('The only United States numbers this task may call, any usual format (stored as +1XXXXXXXXXX); empty = any number the user gave.');
 

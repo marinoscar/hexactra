@@ -18,7 +18,7 @@ export interface PhoneOptions {
 /** Adds the three options to a `tasks create` or `tasks update` command. */
 export function phoneOptions(cmd: Command): Command {
   return cmd
-    .option('--record-calls', "record the audio of this task's phone calls (the call announces it)")
+    .option('--record-calls', "record the audio of this task's phone calls")
     .option('--no-record-calls', "do not record this task's phone calls")
     .option('--phone-instructions <text>', 'how the phone agent speaks on these calls ("" uses your default)')
     .option('--allowed-numbers <numbers>', 'comma-separated United States numbers the calls may dial ("" for any number you give)');

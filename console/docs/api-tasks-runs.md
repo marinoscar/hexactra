@@ -244,7 +244,7 @@ Three per-task opt-ins for the phone agent (epic E64, #1503; [decision record](d
 
 | Field | Default | Meaning |
 |---|---|---|
-| `recordCalls` (boolean) | `false` | Record the audio of the task's calls; the call announces it. A run copies it to `runs.recordCalls` when it is created; `POST /api/tasks/:id/runs` and `POST /api/runs` take `recordCalls` to choose for one run. |
+| `recordCalls` (boolean) | `false` | Record the audio of the task's calls. A run copies it to `runs.recordCalls` when it is created; `POST /api/tasks/:id/runs` and `POST /api/runs` take `recordCalls` to choose for one run. |
 | `phoneInstructions` (string or null, at most 2000) | `null` | How the phone agent speaks on this task's calls (tone, introduction, what to say about the AI). Empty or `null` uses the owner's default. |
 | `allowedNumbers` (array, at most 20) | `[]` | The only numbers the task's calls may dial. Empty: any number the owner gave. |
 

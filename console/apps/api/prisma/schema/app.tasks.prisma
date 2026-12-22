@@ -127,7 +127,7 @@ model Task {
   /// Record a video of the run's browser tab (epic #755, docs/recordings.md): an opt-in, off by default. The video is NOT masked,
   /// owner-only and never exported. A run copies it to `runs.record_video` when it is created.
   recordVideo    Boolean  @default(false) @map("record_video")
-  /// Record the audio of the task's phone calls (E64.16 #1519, epic E64 #1503): an opt-in, off by default, announced on the call. A run copies
+  /// Record the audio of the task's phone calls (E64.16 #1519, epic E64 #1503): an opt-in, off by default. A run copies
   /// it to `runs.record_calls` when it is created.
   recordCalls    Boolean  @default(false) @map("record_calls")
   /// The owner's instructions for this task's phone calls (E64.16): tone, introduction, disclosure. Null: the owner's own default. Guidance,

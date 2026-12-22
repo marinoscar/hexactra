@@ -1798,7 +1798,7 @@ The desktop needs `xdotool` and `imagemagick` on the node. `hexactra agent insta
 - **Off by default.** With the phone switched off, a run is unchanged.
 
 - **Join, Listen in, Hang up.** The owner can take the call on his own phone (the agent leaves; nothing after that point is transcribed or recorded), listen without being heard, or hang up, which is the run's Stop.
-- **Opt-in recording**, announced, owner-only, never in an export or MCP.
+- **Opt-in recording**, owner-only, never in an export or MCP.
 - **Known gaps.** No secrets provider can bind a saved value to a phone number yet (Vault accepts https origins only), so keypad entry of a secret goes to the owner; a call's cost is not yet computed with the real engine; the voice worker is not in the bundled Compose stack.
 
 The owner guide is `console/docs/phone-calls.md`, the decision record `console/docs/decisions/voice-calls.md` (E64.1, #1504) and the threat model `console/docs/security-voice.md` (E64.22, #1525).

@@ -58,11 +58,6 @@ export interface ListenGrant {
 export interface MediaCall {
   /** Says a fixed line (a closing line). Resolves when it was spoken, or rejects. */
   say(text: string): Promise<void>;
-  /**
-   * Says a fixed line and resolves as soon as it was heard, also when the agent goes on talking after it (#1624). `said` tells whether
-   * the agent's words so far hold the line. Rejects when it was not said within `timeoutMs`.
-   */
-  announce(text: string, said: (heard: string) => boolean, timeoutMs: number): Promise<void>;
   /** Asks the model for one reply under an instruction of the worker (leave a voicemail message). */
   reply(instruction: string): Promise<void>;
   /** Resolves when the agent finished what it is saying (#1622), or at once when it says nothing. */
@@ -85,8 +80,8 @@ export interface MediaCall {
   /** Drops every listener (the transfer point of a Join: the call is the owner's). Later listeners are the core's to refuse. */
   dropListeners(): Promise<void>;
   /**
-   * Starts recording the call audio into `sink` (E64.19: only when the brief's `record` is true, and only after the announcement was
-   * said): both parties mixed, as `CALL_AUDIO` says. Rejects when the adapter cannot record; the call goes on either way.
+   * Starts recording the call audio into `sink` (E64.19: only when the brief's `record` is true): both parties mixed, as `CALL_AUDIO` says. May wait a moment for the other party's audio; a
+   * `stopRecording` meanwhile ends the wait. Rejects when the adapter cannot record; the call goes on either way.
    */
   startRecording(sink: RecordingSink): Promise<void>;
   /** Stops writing into the sink (the transfer point of a Join, or the end of the call). Idempotent. */

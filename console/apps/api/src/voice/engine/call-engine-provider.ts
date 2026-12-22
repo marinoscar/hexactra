@@ -35,7 +35,7 @@ export interface CallBrief {
   limits: { maxMinutes: number; maxHoldMinutes: number };
   /** Where Join transfers the call (E.164), or null when the owner set none. */
   transferNumber: string | null;
-  /** Whether the owner switched call audio recording on for this call (announced on the call). */
+  /** Whether the owner switched call audio recording on for this call. */
   record: boolean;
   /** On a voicemail greeting: hang up (the default) or leave one short message (the package brief's `voicemail`, E64.5). */
   voicemail?: 'hang_up' | 'leave_message';
