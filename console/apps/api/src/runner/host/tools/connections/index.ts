@@ -5,6 +5,7 @@
 import type { RunnerTool, ToolFamily } from '@marinoscar/hexactra-agent';
 import type { HostContext } from '../../context';
 import { calendarTools } from './calendar';
+import { contactsSearch } from './contacts';
 import { docsTools } from './docs';
 import { docsCreateFormatted } from './docs-formatted';
 import { accountFileTools } from './files';
@@ -12,7 +13,7 @@ import { abilities, connectionsList } from './list';
 import { refOf } from './support';
 import { mailTools } from './mail';
 
-export const connectionTools: RunnerTool<HostContext>[] = [connectionsList, ...mailTools, ...calendarTools, ...withAfter(docsTools, 'docs_create', docsCreateFormatted), ...accountFileTools];
+export const connectionTools: RunnerTool<HostContext>[] = [connectionsList, ...mailTools, ...calendarTools, ...withAfter(docsTools, 'docs_create', docsCreateFormatted), ...accountFileTools, contactsSearch];
 
 /** `list` with `tool` placed right after the tool named `name` (E57.31: `docs_create_formatted` beside `docs_create`). */
 function withAfter(list: RunnerTool<HostContext>[], name: string, tool: RunnerTool<HostContext>): RunnerTool<HostContext>[] {
@@ -36,7 +37,7 @@ export const ATTACH_BY_REFERENCE =
 export const accountsFamily: ToolFamily<HostContext> = {
   id: 'accounts',
   title: "The owner's accounts",
-  whenToUse: 'Their Google and Microsoft mail, calendar and files, through tools that read and act directly. Faster and more reliable than a web page: use them for anything about mail, calendar, documents, spreadsheets and files.',
+  whenToUse: 'Their Google and Microsoft mail, calendar, files and contacts, through tools that read and act directly. Faster and more reliable than a web page: use them for anything about mail, calendar, documents, spreadsheets, files and contacts.',
   rank: 10,
   sections: [ATTACH_BY_REFERENCE],
   toolbox: (ctx) => {

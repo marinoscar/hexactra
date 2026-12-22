@@ -544,9 +544,35 @@ export interface DocumentsCapability {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
+// Contacts (E64.40, #1616): reading only
+
+export const contactPhone = z.object({ number: z.string().max(100), /** The kind the owner gave it (`mobile`, `home`, `work`, ...), or null. */ label: z.string().max(100).nullable() });
+export type ContactPhone = z.infer<typeof contactPhone>;
+export const contact = z.object({
+  id: z.string(),
+  /** The name as the account shows it; empty for a contact that is only an organisation. */
+  name: z.string(),
+  nickname: z.string().nullable(),
+  organization: z.string().nullable(),
+  phones: z.array(contactPhone),
+  emails: z.array(z.object({ address: z.string(), label: z.string().nullable() })),
+});
+export type Contact = z.infer<typeof contact>;
+/** `truncated`: the account holds more contacts than {@link MAX_CONTACTS}. */
+export const contactList = z.object({ contacts: z.array(contact), truncated: z.boolean() });
+export type ContactList = z.infer<typeof contactList>;
+/** The most contacts one read returns. */
+export const MAX_CONTACTS = 10_000;
+
+export interface ContactsCapability {
+  /** The whole address book: the caller matches names itself, the same way for every provider (a provider's search lags and differs). */
+  list(): Promise<ContactList>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
 // The method table: the tag (read or write, the capability), the argument schema and the result schema of every method.
 
-export type CapabilityService = 'mail' | 'calendar' | 'documents';
+export type CapabilityService = 'mail' | 'calendar' | 'documents' | 'contacts';
 export type Effect = 'read' | 'write';
 
 export interface MethodSpec {
@@ -618,7 +644,11 @@ export const DOCUMENT_METHODS = {
   trashFile: spec({ service: 'documents', effect: 'write', capability: 'docs_write', args: z.tuple([id]), result: voidResult }),
 } as const satisfies Record<keyof DocumentsCapability, MethodSpec>;
 
-export const CAPABILITY_METHODS = { mail: MAIL_METHODS, calendar: CALENDAR_METHODS, documents: DOCUMENT_METHODS } as const;
+export const CONTACTS_METHODS = {
+  list: spec({ service: 'contacts', effect: 'read', capability: 'contacts_read', args: noArgs, result: contactList }),
+} as const satisfies Record<keyof ContactsCapability, MethodSpec>;
+
+export const CAPABILITY_METHODS = { mail: MAIL_METHODS, calendar: CALENDAR_METHODS, documents: DOCUMENT_METHODS, contacts: CONTACTS_METHODS } as const;
 
 export interface MethodTag {
   service: CapabilityService;
@@ -647,6 +677,7 @@ export const SERVICE_CAPABILITIES: Record<CapabilityService, readonly Capability
   mail: ['mail_read', 'mail_send', 'mail_modify'],
   calendar: ['calendar_read', 'calendar_write'],
   documents: ['docs_read', 'docs_write'],
+  contacts: ['contacts_read'],
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -738,6 +769,8 @@ export interface CapabilityProvider {
   mailAttachments?(ctx: CapabilityContext): ConnectionFilePort | undefined;
   calendar?(ctx: CapabilityContext): CalendarCapability | undefined;
   documents?(ctx: CapabilityContext): DocumentsCapability | undefined;
+  /** The owner's contacts, read only (E64.40). */
+  contacts?(ctx: CapabilityContext): ContactsCapability | undefined;
   /** The connection file port (E57.19, connections/files/connection-file-port.ts): a file's bytes, streamed. A provider without it offers no file transfer. */
   files?(ctx: CapabilityContext): ConnectionFilePort | undefined;
 }

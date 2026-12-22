@@ -37,6 +37,7 @@ import {
   type CapabilityService,
   type ConnectionContext,
   type DocumentsCapability,
+  type ContactsCapability,
   type MailCapability,
   type MethodSpec,
 } from './capabilities';
@@ -114,6 +115,11 @@ export class CapabilityHub {
 
   documents(ctx: ConnectionContext): DocumentsCapability {
     return this.bind<DocumentsCapability>('documents', ctx);
+  }
+
+  /** The owner's contacts (E64.40): reading only. */
+  contacts(ctx: ConnectionContext): ContactsCapability {
+    return this.bind<ContactsCapability>('contacts', ctx);
   }
 
   /**

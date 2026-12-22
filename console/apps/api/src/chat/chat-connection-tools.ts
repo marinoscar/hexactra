@@ -12,13 +12,14 @@ import type { HostContext } from '../runner/host/context';
 import type { HostDeps } from '../runner/host/deps';
 import { mailRead, mailSearch } from '../runner/host/tools/connections/mail';
 import { calendarFreeBusy, calendarList } from '../runner/host/tools/connections/calendar';
+import { contactsSearch } from '../runner/host/tools/connections/contacts';
 import { docsRead, docsSearch, sheetRead } from '../runner/host/tools/connections/docs';
 import { clip, type RunnerTool } from '@marinoscar/hexactra-agent';
 import { readMcpConfig } from '../connections/mcp/mcp-config';
 import { sanitizeInstructions } from '../connections/mcp/mcp-text';
 
 /** The only tools a chat turn has: reading. Pinned by a test; a write tool here would bypass the gates. */
-export const CHAT_CONNECTION_TOOLS: RunnerTool<HostContext>[] = [mailSearch, mailRead, calendarList, calendarFreeBusy, docsSearch, docsRead, sheetRead];
+export const CHAT_CONNECTION_TOOLS: RunnerTool<HostContext>[] = [mailSearch, mailRead, calendarList, calendarFreeBusy, docsSearch, docsRead, sheetRead, contactsSearch];
 
 type Deps = Pick<HostDeps, 'prisma' | 'connections'>;
 

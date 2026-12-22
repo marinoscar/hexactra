@@ -113,7 +113,7 @@ export function PhoneSection({ view: initial, onChanged }: { view: VoiceUserView
             )}
           </Stack>
           <Typography variant="body2" color="text.secondary">
-            The agent calls only a number you gave it, in English or Spanish, and says it is an AI if asked. Stop hangs up.
+            The agent calls only a number you gave it or a contact you name, in English or Spanish, and says it is an AI if asked. Stop hangs up.
           </Typography>
 
           <TextField

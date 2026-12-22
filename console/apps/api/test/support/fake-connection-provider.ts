@@ -52,6 +52,7 @@ const SCOPE_OF: Record<Capability, string> = {
   calendar_write: 'fake:calendar.write',
   docs_read: 'fake:docs.read',
   docs_write: 'fake:docs.write',
+  contacts_read: 'fake:contacts.read',
 };
 
 export const fakeScopeOf = (c: Capability): string => SCOPE_OF[c];

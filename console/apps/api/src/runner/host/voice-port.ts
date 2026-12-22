@@ -6,7 +6,9 @@
 // The rules this file keeps (the tool, its gate and the intent step are the package's, `@marinoscar/hexactra-voice-agent`):
 //   - the numbers the owner gave are computed here, on the server, from the owner's own text only (`ownerTexts`): a task's goal as the
 //     owner wrote it, its parameter values the owner gave, its allowed numbers, the owner's messages of the chat, and the goal of a run the
-//     owner (or their API client) started. Never a page, a tool result, a memory, an email, a connection's content or model text;
+//     owner (or their API client) started, and what the owner typed in answer to a question of this run. Never a page, a tool result, a memory, an email, a connection's content or model text;
+//   - a number of the owner's contacts is dialled only when that same text names the contact (E64.40, `contact-numbers.ts`); there the choice
+//     the owner picked in a question of this run counts too;
 //   - one call at a time per run;
 //   - the owner's Stop hangs the call up at once (`hangUp('stopped')` from the abort listener, before any later event is handled); a Pause
 //     never aborts the call: it is "after this call";
@@ -36,6 +38,9 @@ import { callSecretItems, releaseSecretHook, type CallSecretKinds } from './voic
 import { ReleasedDigits, type CallSecretItem } from '../../voice/call-secrets';
 import { CallJoin, joinBinding, type JoinBinding } from './voice-join';
 import { callPricesOf, type CallPrices } from '../../voice/calls/call-pricing';
+import { contactNumbers } from './contact-numbers';
+import type { SnapshotConnection } from '../../policies/policy-snapshot';
+import { ownerAnswersOf } from './owner-answers';
 import { CallCost } from './voice-cost';
 import { callFailureText } from '../../voice/call-failure';
 
@@ -99,25 +104,33 @@ export interface BindVoiceInput {
   voice: SnapshotVoice | null;
   run: OwnerTextsRun & { recordCalls?: boolean | null; task: (OwnerTextsRun['task'] & { phoneInstructions?: string | null }) | null };
   live: VoiceLive;
+  /** The run's accounts: a contact's number is looked up in those with Contacts switched on (E64.40). Absent: none. */
+  connections?: readonly SnapshotConnection[];
+  /** An AI app started the run: an answer the app relayed counts, as its goal does (E64.40). Absent: no. */
+  appRun?: boolean;
   /** The saved values the run allows a call to enter on the keypad (E64.11): the run's own opt-ins. Absent: none. */
   secrets?: CallSecretKinds;
 }
 
 /** The voice context of one job of a run, or null (the phone off for the run, or the module absent). Never throws. */
-export async function bindVoice(d: Pick<HostDeps, 'voice' | 'prisma' | 'log' | 'notifier'>, s: BindVoiceInput): Promise<VoiceExt | null> {
+export async function bindVoice(d: Pick<HostDeps, 'voice' | 'prisma' | 'log' | 'notifier' | 'connections'>, s: BindVoiceInput): Promise<VoiceExt | null> {
   const v = d.voice;
   if (!s.voice || !v) return null;
   try {
-    const [u, messages, secretItems] = await Promise.all([
+    const [u, messages, answers, secretItems] = await Promise.all([
       v.settings.forUser(s.userId),
       chatMessagesOf(d, s.userId, s.run.conversationId),
+      ownerAnswersOf(d, { userId: s.userId, runId: s.runId, appRun: s.appRun === true }),
       callSecretItems(v, d, { userId: s.userId, runId: s.runId, kinds: s.secrets ?? { logins: false, identity: false } }),
     ]);
+    const texts = [...ownerTexts(s.run, messages), ...answers.typed];
+    const contactNumber = contactNumbers(d, { userId: s.userId, runId: s.runId, connections: s.connections ?? [], texts: [...texts, ...answers.chosen] });
     const taskText = s.run.task?.phoneInstructions?.trim() || null;
     return {
       enabled: true,
       port: voicePort(v, { userId: s.userId, orgId: s.orgId, runId: s.runId, live: s.live, log: d.log, join: joinBinding(d, s.userId, { ...s.run, id: s.runId }), db: d.prisma, secretItems }),
-      givenNumbers: new Set(extractGivenNumbers(ownerTexts(s.run, messages))),
+      givenNumbers: new Set(extractGivenNumbers(texts)),
+      ...(contactNumber ? { contactNumber } : {}),
       allowedNumbers: [...(s.run.task?.allowedNumbers ?? [])],
       // The instructions: the task's text for both languages, else the owner's (their own text, or the shipped text of each language, E64.14).
       instructions: taskText ?? u.instructions,

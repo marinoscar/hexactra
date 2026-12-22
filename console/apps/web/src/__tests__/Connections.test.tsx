@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminConnectionsPage } from '../pages/AdminConnectionsPage';
 import { ConnectionsPage } from '../pages/ConnectionsPage';
 import type { AdminProvider, Connection, ProviderAvailability } from '../connections/api';
+import { CapabilityPicker } from '../connections/CapabilityPicker';
 import { levelOf, outcomeBanner, remedyWords, testCodeWords, GROUPS } from '../connections/words';
 import { ConfirmProvider } from '../ui';
 import { mockViewport } from './matchMedia';
@@ -85,6 +86,16 @@ const openMenu = async (label: string) => {
   fireEvent.click(within(row(label)).getByRole('button', { name: `Actions for ${label}` }));
   return screen.findByRole('menu');
 };
+
+describe('Contacts (E64.40)', () => {
+  it('is one read switch: there is no write', () => {
+    const onChange = vi.fn();
+    render(<CapabilityPicker value={['mail_read']} onChange={onChange} granted={['mail_read']} providerName="Google" />);
+    expect(screen.queryByRole('checkbox', { name: 'Contacts: write' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Contacts: read' }));
+    expect(onChange).toHaveBeenCalledWith(['mail_read', 'contacts_read']);
+  });
+});
 
 describe('the words', () => {
   it('reads a group as read, or read and write', () => {

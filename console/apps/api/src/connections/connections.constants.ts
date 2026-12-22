@@ -10,12 +10,13 @@ export type ConnectionProviderId = (typeof CONNECTION_PROVIDER_IDS)[number];
  * `mail_modify` (archive, labels, mark read, drafts) is the seventh, added by the decision record of E39.1
  * (`docs/decisions/connections-auth.md`): at both providers it needs a higher permission than send (Gmail `gmail.modify` is a
  * restricted scope; Graph `Mail.ReadWrite`), so it is its own switch rather than a free rider on `mail_send`.
+ * `contacts_read` (E64.40, #1616) is the eighth: looking people up. There is no contacts write.
  */
-export const CAPABILITIES = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'] as const;
+export const CAPABILITIES = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write', 'contacts_read'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-/** The groups the owner sees as Mail, Calendar and Documents, and the unit of a default account. */
-export const CAPABILITY_GROUPS = ['mail', 'calendar', 'docs'] as const;
+/** The groups the owner sees as Mail, Calendar, Documents and Contacts, and the unit of a default account. */
+export const CAPABILITY_GROUPS = ['mail', 'calendar', 'docs', 'contacts'] as const;
 export type CapabilityGroup = (typeof CAPABILITY_GROUPS)[number];
 
 const GROUP_OF: Record<Capability, CapabilityGroup> = {
@@ -26,6 +27,7 @@ const GROUP_OF: Record<Capability, CapabilityGroup> = {
   calendar_write: 'calendar',
   docs_read: 'docs',
   docs_write: 'docs',
+  contacts_read: 'contacts',
 };
 
 const READ_OF: Record<Capability, Capability> = {
@@ -36,6 +38,7 @@ const READ_OF: Record<Capability, Capability> = {
   calendar_write: 'calendar_read',
   docs_read: 'docs_read',
   docs_write: 'docs_read',
+  contacts_read: 'contacts_read',
 };
 
 export const groupOf = (c: Capability): CapabilityGroup => GROUP_OF[c];

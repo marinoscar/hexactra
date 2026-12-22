@@ -6,10 +6,9 @@
 // returns, and a failure carries only an `OAuthClientError` kind and Google's RFC 6749 error code, never a description.
 import { OAuthClientError, OAuthClientService, OutboundHttp, OutboundHttpError, type OAuthServerEndpoints } from '../../oauth-client';
 import type { Capability } from '../connections.constants';
-import { groupOf } from '../connections.constants';
 import type { DiagnosticStage } from '../../diagnostics/diagnostic-report';
 import type { AccountIdentity, AuthorizeInput, ConnectionDiagnoseInput, ConnectionProviderAdapter, ExchangeInput, ProbeInput, ProbeResult, ProviderApp, ProviderAppDiagnoseInput, RefreshInput, RevokeInput, ScopeOptions, TokenSet } from '../provider';
-import { GOOGLE_APP_DIAGNOSTIC_CODES, GOOGLE_DIAGNOSTIC_CODES, diagnoseGoogleApp, diagnoseGoogleConnection, disabledApiOf } from './google-diagnostics';
+import { GOOGLE_APP_DIAGNOSTIC_CODES, GOOGLE_DIAGNOSTIC_CODES, diagnoseGoogleApp, diagnoseGoogleConnection, disabledApiOf, readsOf } from './google-diagnostics';
 import { GOOGLE } from './google.constants';
 import { readGoogleError } from './google-http';
 import { capabilitiesFromScopes, scopesForCapabilities } from './google.scopes';
@@ -100,8 +99,8 @@ export class GoogleConnectionAdapter implements ConnectionProviderAdapter {
 
   /** One cheap read per capability's group: the label list, the calendar list, a Drive `about` call. Never throws for an answer. */
   async probe(input: ProbeInput): Promise<ProbeResult> {
-    const group = groupOf(input.capability);
-    const url = group === 'mail' ? `${GOOGLE.gmail}/labels?fields=labels(id)` : group === 'calendar' ? `${GOOGLE.calendar}/users/me/calendarList?maxResults=1&fields=items(id)` : `${GOOGLE.drive}/about?fields=user(kind)`;
+    // The first read of the capability's diagnostic: the same call, one list of addresses.
+    const { url, api: called } = readsOf(input.capability)[0]!;
     try {
       const res = await this.http.send({ method: 'GET', url, headers: { authorization: `Bearer ${input.accessToken}` }, maxBytes: 64 * 1024, timeoutMs: 15_000 });
       if (res.status >= 200 && res.status < 300) return { ok: true };
@@ -118,7 +117,7 @@ export class GoogleConnectionAdapter implements ConnectionProviderAdapter {
         const { reasons } = readGoogleError(body);
         if (!(reasons.has('accessnotconfigured') || reasons.has('service_disabled'))) return { ok: false, code: 'FORBIDDEN' };
         // E50.11 (#981, #681): name the API to enable, from the closed list, or the one this call used.
-        const api = disabledApiOf(body).api ?? (group === 'mail' ? 'gmail.googleapis.com' : group === 'calendar' ? 'calendar-json.googleapis.com' : 'drive.googleapis.com');
+        const api = disabledApiOf(body).api ?? called;
         return { ok: false, code: 'API_DISABLED', api };
       }
       return { ok: false, code: 'FAILED' };

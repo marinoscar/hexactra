@@ -33,7 +33,7 @@ export const updateConnectionSchema = z
   .object({
     label: label.optional(),
     capabilities: z.array(capability).max(CAPABILITIES.length).optional().describe('The full set of switches. Turning one off is immediate; adding one the provider has not granted starts an incremental consent (`consent.authorizeUrl`).'),
-    defaultFor: z.array(group).max(CAPABILITY_GROUPS.length).optional().describe('The groups (`mail`, `calendar`, `docs`) this account is the default for. At most one default per provider and group: it is taken from the other account.'),
+    defaultFor: z.array(group).max(CAPABILITY_GROUPS.length).optional().describe('The groups (`mail`, `calendar`, `docs`, `contacts`) this account is the default for. At most one default per provider and group: it is taken from the other account.'),
     returnTo,
   })
   .strict();
@@ -131,7 +131,7 @@ export const providerAvailabilitySchema = z.object({
     .array(
       z.object({
         method: z.string().describe('`mail.search`, `calendar.createEvent`, `documents.appendRows`, ...'),
-        service: z.enum(['mail', 'calendar', 'documents']),
+        service: z.enum(['mail', 'calendar', 'documents', 'contacts']),
         effect: z.enum(['read', 'write']),
         capability: capability.describe('The switch the method needs.'),
         support: z.record(z.string(), z.object({ support: z.enum(['supported', 'limited', 'unsupported']), note: z.string().optional() })).describe('Per matrix column: whether the method works, and how it is limited or why it is not supported.'),

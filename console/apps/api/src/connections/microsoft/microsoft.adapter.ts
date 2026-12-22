@@ -16,7 +16,7 @@ import type { Capability } from '../connections.constants';
 import { CAPABILITIES, normalizeCapabilities } from '../connections.constants';
 import type { DiagnosticStage } from '../../diagnostics/diagnostic-report';
 import type { AccountIdentity, AuthorizeInput, ConnectionDiagnoseInput, ConnectionProviderAdapter, ExchangeInput, ProbeInput, ProbeResult, ProviderApp, ProviderAppDiagnoseInput, RefreshInput, RevokeInput, TokenSet } from '../provider';
-import { MICROSOFT_APP_DIAGNOSTIC_CODES, MICROSOFT_DIAGNOSTIC_CODES, diagnoseMicrosoftApp, diagnoseMicrosoftConnection } from './microsoft-diagnostics';
+import { MICROSOFT_APP_DIAGNOSTIC_CODES, MICROSOFT_DIAGNOSTIC_CODES, diagnoseMicrosoftApp, diagnoseMicrosoftConnection, graphPathOf } from './microsoft-diagnostics';
 import { BASE_SCOPES, GRAPH_BASE, GRAPH_SCOPE_PREFIX, IMPLIED_BY, LOGIN_BASE, SCOPE_OF, authorityOf, microsoftAccountId } from './microsoft.constants';
 
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -142,12 +142,7 @@ export class MicrosoftConnectionAdapter implements ConnectionProviderAdapter {
   }
 
   async probe(input: ProbeInput): Promise<ProbeResult> {
-    const path =
-      input.capability === 'calendar_read' || input.capability === 'calendar_write'
-        ? '/me/calendars?$top=1&$select=id'
-        : input.capability === 'docs_read' || input.capability === 'docs_write'
-          ? '/me/drive?$select=id'
-          : '/me/mailFolders/inbox?$select=id';
+    const path = graphPathOf(input.capability);
     let res: Response;
     try {
       res = await this.doFetch(`${GRAPH_BASE}${path}`, { headers: { authorization: `Bearer ${input.accessToken}`, accept: 'application/json' }, signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS), redirect: 'manual' });

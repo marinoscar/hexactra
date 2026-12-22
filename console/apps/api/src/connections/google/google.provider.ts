@@ -1,13 +1,14 @@
-import type { CalendarCapability, CapabilityContext, CapabilityProvider, DocumentsCapability, MailCapability } from '../capabilities';
+import type { CalendarCapability, CapabilityContext, CapabilityProvider, ContactsCapability, DocumentsCapability, MailCapability } from '../capabilities';
 import { GoogleCalendar } from './google-calendar';
 import type { ConnectionFilePort } from '../files/connection-file-port';
+import { GoogleContacts } from './google-contacts';
 import { GoogleDocuments } from './google-docs';
 import { GoogleFiles } from './google-files';
 import { GoogleHttp, type TokenSource } from './google-http';
 import { GoogleMail } from './gmail';
 import { GmailAttachments } from './gmail-attachments';
 
-/** Google's implementation of the neutral capability interfaces: Gmail, Calendar, and Drive, Docs and Sheets. */
+/** Google's implementation of the neutral capability interfaces: Gmail, Calendar, Drive, Docs and Sheets, and Contacts. */
 export class GoogleCapabilityProvider implements CapabilityProvider {
   readonly provider = 'google' as const;
 
@@ -31,6 +32,10 @@ export class GoogleCapabilityProvider implements CapabilityProvider {
 
   documents(ctx: CapabilityContext): DocumentsCapability {
     return new GoogleDocuments(ctx, this.http, this.tokens);
+  }
+
+  contacts(ctx: CapabilityContext): ContactsCapability {
+    return new GoogleContacts(ctx, this.http, this.tokens);
   }
 
   files(ctx: CapabilityContext): ConnectionFilePort {

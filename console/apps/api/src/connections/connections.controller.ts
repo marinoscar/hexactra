@@ -50,7 +50,7 @@ export class ConnectionsController {
   @Auth({ permissions: ['connections:read'] })
   @ApiOperation({
     summary: 'List your connected accounts',
-    description: 'Label, provider, account email, the capabilities that are on (`mail_read`, `mail_send`, `mail_modify`, `calendar_read`, `calendar_write`, `docs_read`, `docs_write`), what the provider granted, the defaults, the status and the last use. Accounts that need a reconnect come first. Never a token or a scope string.',
+    description: 'Label, provider, account email, the capabilities that are on (`mail_read`, `mail_send`, `mail_modify`, `calendar_read`, `calendar_write`, `docs_read`, `docs_write`, `contacts_read`), what the provider granted, the defaults, the status and the last use. Accounts that need a reconnect come first. Never a token or a scope string.',
   })
   list(@CurrentUser('id') userId: string) {
     return this.connections.list(userId);
@@ -164,7 +164,7 @@ export class ConnectionsController {
   @ApiResponse({ status: 409, description: '`CONNECTION_PAUSED` or `CONNECTION_NEEDS_RECONNECT`: the account cannot be used at all.' })
   @ApiResponse({ status: 503, description: '`CONNECTION_UNAVAILABLE`: the provider could not be reached.' })
   @Auth({ permissions: ['connections:write'] })
-  @ApiOperation({ summary: 'Test a connection', description: 'One cheap read call per capability that is on; each answers `ok` or a closed reason `code`. Reads nothing of the owner\'s mail, calendar or files beyond what the call needs, and returns none of it.' })
+  @ApiOperation({ summary: 'Test a connection', description: 'One cheap read call per capability that is on; each answers `ok` or a closed reason `code`. Reads nothing of the owner\'s mail, calendar, files or contacts beyond what the call needs, and returns none of it.' })
   test(@CurrentUser('id') userId: string, @Param('id', ParseUUIDPipe) id: string) {
     return this.connections.test(userId, id);
   }

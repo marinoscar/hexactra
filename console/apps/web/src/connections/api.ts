@@ -3,8 +3,8 @@
 import type { PlatformApiClient } from '@marinoscar/platform-web/core';
 
 export type Provider = 'google' | 'microsoft';
-export type Capability = 'mail_read' | 'mail_send' | 'mail_modify' | 'calendar_read' | 'calendar_write' | 'docs_read' | 'docs_write';
-export type CapabilityGroup = 'mail' | 'calendar' | 'docs';
+export type Capability = 'mail_read' | 'mail_send' | 'mail_modify' | 'calendar_read' | 'calendar_write' | 'docs_read' | 'docs_write' | 'contacts_read';
+export type CapabilityGroup = 'mail' | 'calendar' | 'docs' | 'contacts';
 export type ConnectionStatus = 'active' | 'paused' | 'needs_reconnect' | 'revoked';
 
 export interface Connection {
@@ -97,7 +97,7 @@ export interface ProviderAvailability {
   accountTypes: AccountType[];
   /** What each kind of account can do, per method (E39.4): `unsupported` is never offered. Optional for older servers. */
   matrixColumns?: string[];
-  capabilityMatrix?: { method: string; service: 'mail' | 'calendar' | 'documents'; effect: 'read' | 'write'; capability: Capability; support: Record<string, { support: 'supported' | 'limited' | 'unsupported'; note?: string }> }[];
+  capabilityMatrix?: { method: string; service: 'mail' | 'calendar' | 'documents' | 'contacts'; effect: 'read' | 'write'; capability: Capability; support: Record<string, { support: 'supported' | 'limited' | 'unsupported'; note?: string }> }[];
   /** Microsoft: the address an administrator opens to approve the app for the organization. */
   adminConsentUrl?: string | null;
 }
@@ -127,7 +127,7 @@ export interface AdminProvider {
   accountTypes: AccountType[];
 }
 
-export const CAPABILITY_ORDER: Capability[] = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'];
+export const CAPABILITY_ORDER: Capability[] = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write', 'contacts_read'];
 
 export const listConnections = (api: PlatformApiClient) => api.get<Connection[]>('/connections');
 export const getConnection = (api: PlatformApiClient, id: string) => api.get<ConnectionDetail>(`/connections/${id}`);

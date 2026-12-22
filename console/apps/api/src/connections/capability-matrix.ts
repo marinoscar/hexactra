@@ -29,7 +29,7 @@ export interface MatrixCell {
 }
 
 type MethodKeyOf<S extends CapabilityService> = `${S}.${Extract<keyof (typeof CAPABILITY_METHODS)[S], string>}`;
-export type MatrixMethod = MethodKeyOf<'mail'> | MethodKeyOf<'calendar'> | MethodKeyOf<'documents'>;
+export type MatrixMethod = MethodKeyOf<'mail'> | MethodKeyOf<'calendar'> | MethodKeyOf<'documents'> | MethodKeyOf<'contacts'>;
 
 const ok: MatrixCell = { support: 'supported' };
 const limited = (note: string): MatrixCell => ({ support: 'limited', note });
@@ -68,6 +68,7 @@ export const CAPABILITY_MATRIX: Record<MatrixMethod, Record<MatrixColumn, Matrix
   'documents.uploadFile': row(limited(PICKED_FOLDER), ok),
   'documents.createFolder': row(limited(PICKED_FOLDER), ok),
   'documents.trashFile': row(ok, limited('Moves the file to the recycle bin, where the owner can restore it.')),
+  'contacts.list': row(ok, ok),
 };
 
 /**

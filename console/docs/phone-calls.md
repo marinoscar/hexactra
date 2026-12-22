@@ -16,6 +16,11 @@ calls ([What has not been verified](#what-has-not-been-verified)). Calls are off
 - **Call a number you gave** and talk to whoever answers, under the goal and the facts the run gives the call. "Call (555) 010-0199 and
   ask whether my order 4471 has shipped." The number must come from your own words: the goal you wrote, a task's values, your chat
   messages or a task's allowed numbers. A number read on a web page, in an email, a file or heard on another call is never dialled.
+- **Call a contact you name.** "Call Ana, she is in my contacts" works when **Contacts** is switched on for a connected account (Accounts and
+  tools): the agent looks the person up with `contacts_search` and calls without asking you. The server checks the number against your contacts
+  itself, and dials it only when your own words name that person. When the name fits several people or numbers, the agent asks you which one.
+  A contact you did not name is not called, and a surname or an everyday word alone names nobody.
+- **Answer with a number.** When the agent asks you for a number and you type it, that number is one you gave.
 - **Get through a phone menu** by pressing keys ("press 2 for billing"), and **wait on hold**: on hold the voice model stays idle, which
   costs the least.
 - **Enter one of your saved values on the keypad** (an account number, a PIN) without the model ever knowing it, when a secrets provider

@@ -88,6 +88,46 @@ const code = async (p: Promise<unknown>): Promise<CapabilityErrorCode | 'ok'> =>
   }
 };
 
+describe('Contacts (E64.40)', () => {
+  const people = (n: number) => Array.from({ length: n }, (_, i) => ({ resourceName: `people/c${i}`, names: [{ displayName: `Person ${i}` }] }));
+
+  it('lists the address book with the read-only permission, mapped to plain contacts', async () => {
+    const w = world();
+    const c = w.connect();
+    c.account.people.push(
+      { resourceName: 'people/c1', names: [{ displayName: 'Ana Ruiz' }], nicknames: [{ value: 'Anita' }], organizations: [{ name: 'Example Co' }], phoneNumbers: [{ value: '(212) 555-0101', canonicalForm: '+12125550101', type: 'mobile', formattedType: 'Mobile' }, { value: '555 0102' }], emailAddresses: [{ value: 'ana@example.test', type: 'home' }] },
+      { resourceName: 'people/c2' },
+    );
+    expect(await w.hub.contacts(c.ctx()).list()).toEqual({
+      contacts: [
+        { id: 'people/c1', name: 'Ana Ruiz', nickname: 'Anita', organization: 'Example Co', phones: [{ number: '+12125550101', label: 'Mobile' }, { number: '555 0102', label: null }], emails: [{ address: 'ana@example.test', label: 'home' }] },
+        { id: 'people/c2', name: '', nickname: null, organization: null, phones: [], emails: [] },
+      ],
+      truncated: false,
+    });
+    const req = w.fake.requestsTo('GET people.googleapis.com/v1/people/me/connections$')[0]!;
+    expect(req.query.personFields).toEqual(['names,nicknames,organizations,phoneNumbers,emailAddresses']);
+    expect(SCOPE.contactsRead).toBe('https://www.googleapis.com/auth/contacts.readonly');
+  });
+
+  it('follows the pages to the end', async () => {
+    const w = world();
+    const c = w.connect();
+    c.account.people.push(...people(2_300));
+    const got = await w.hub.contacts(c.ctx()).list();
+    expect(got.contacts).toHaveLength(2_300);
+    expect(got.truncated).toBe(false);
+    expect(w.fake.requestsTo('GET people.googleapis.com')).toHaveLength(3);
+  });
+
+  it('is refused before any request when the switch is off or Google did not grant it', async () => {
+    const w = world();
+    expect(await code(w.hub.contacts(w.connect({ capabilities: ['mail_read'] }).ctx()).list())).toBe('CAPABILITY_OFF');
+    expect(await code(w.hub.contacts(w.connect({ granted: ['mail_read'] }).ctx()).list())).toBe('PERMISSION_MISSING');
+    expect(w.fake.requestsTo('GET people.googleapis.com')).toHaveLength(0);
+  });
+});
+
 describe('Gmail', () => {
   it('searches with a structured query: request shape, mapping, paging', async () => {
     const w = world();

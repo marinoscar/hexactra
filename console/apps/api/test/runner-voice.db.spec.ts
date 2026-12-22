@@ -124,6 +124,78 @@ describe('the runner places a call (E64.10)', () => {
     expect(await kit.prisma.runCall.count({ where: { runId: r.run.id } })).toBe(0);
   });
 
+  describe('a number from the owner\'s contacts (E64.40)', () => {
+    const OK_CALL = [{ type: 'status', status: 'answered', at: at() }, { type: 'ended', outcome: 'completed', at: at() }] as CallEvent[];
+    const SEARCH: Call = ['contacts_search', { name: 'Ana', connection: null }];
+    let person: { userId: string };
+    let book: ReturnType<Kit['fake']['account']>;
+    beforeAll(async () => {
+      person = await session('contacts');
+      const conn = await kit.connect(person.userId, 'Home', ['contacts_read']);
+      book = kit.fake.account(conn.id);
+      book.addContact('Ana Ruiz', ['+12125550101']);
+      book.addContact('Ben Ortiz', ['+12125550103', { number: '+12125550104', label: 'work' }]);
+    });
+
+    it('the owner names a contact: found with the account tool, called with no question and no browser; no step holds the number', async () => {
+      const voice = fakeVoiceDeps(app);
+      voice.engine.script(OK_CALL, 'drop');
+      const fabric = fakeFabric();
+      const r = await advance(person, voice, 'Call Ana, she is in my contacts, and ask how she is.', [[SEARCH], [['phone_call', callArgs('+12125550101')]], [FINISH]], undefined, fabric);
+      expect(r.outcome).toBe('succeeded');
+      expect(r.model.outputs[0]).toContain('+12125550101');
+      expect(voice.engine.calls).toHaveLength(1);
+      expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
+      expect(r.run.sessionId).toBeNull();
+      expect(r.steps.map((s) => [s.action, s.ok])).toEqual(expect.arrayContaining([['contacts_search', true], ['phone_call', true]]));
+      expect(JSON.stringify(r.steps)).not.toMatch(/2125550101|555-0101/);
+    });
+
+    it('a contact the owner did not name is refused, whatever the model or a page says', async () => {
+      const voice = fakeVoiceDeps(app);
+      const r = await advance(person, voice, 'Find out whether my order is ready.', [[SEARCH], [['phone_call', callArgs('+12125550101')]], [FINISH]]);
+      expect(voice.engine.calls).toHaveLength(0);
+      expect(r.steps.find((s) => s.action === 'phone_call')!.summary).toContain('contact_not_named');
+    });
+
+    it('two numbers: not dialled until the owner picks one, and then without a second question', async () => {
+      const voice = fakeVoiceDeps(app);
+      const choices = ['Ben Ortiz, mobile, ending 0103', 'Ben Ortiz, work, ending 0104'];
+      const run = await kit.prisma.forUser({ userId: person.userId }).run.create({ data: { userId: person.userId, goal: 'Call Ben and ask about lunch.', trigger: 'manual' } });
+      const call: Call = ['phone_call', callArgs('+12125550104')];
+      const ask: Call = ['request_human', { kind: 'other', input: 'choice', prompt: 'Which number?', choices }];
+      const model = scriptedModel([[call], [ask], [call], [FINISH]]);
+      const runner = kit.runner(model, fakeFabric());
+      runner.voice = voice.deps;
+      expect(await runner.advance(run.id, person.userId, null)).toBe('waiting_human');
+      expect(voice.engine.calls).toHaveLength(0);
+      expect(model.outputs[0]).toContain(JSON.stringify(choices));
+      const q = await kit.prisma.question.findFirstOrThrow({ where: { runId: run.id } });
+      const option = (q.options as { id: string; label: string }[]).find((o) => o.label === choices[1])!;
+      voice.engine.script(OK_CALL, 'drop');
+      await kit.answer(person.userId, run.id, { outcome: 'completed', value: option.id });
+      expect(await runner.advance(run.id, person.userId, null)).toBe('succeeded');
+      expect(voice.engine.calls).toHaveLength(1);
+      expect(await kit.prisma.question.count({ where: { runId: run.id } })).toBe(1);
+    });
+
+    it('a number the owner types in answer is one they gave; one in a choice the model wrote, or in an answer an AI app relayed, is not', async () => {
+      for (const [input, value, dialled, channel] of [['text', 'Sure, it is 212-555-0188', 1, 'web'], ['choice', 'Shop, 212-555-0188', 0, 'web'], ['text', 'It is 212-555-0188', 0, 'mcp-oauth.chatgpt']] as const) {
+        const voice = fakeVoiceDeps(app);
+        voice.engine.script(OK_CALL, 'drop');
+        const run = await kit.prisma.forUser({ userId: person.userId }).run.create({ data: { userId: person.userId, goal: 'Call the shop.', trigger: 'manual' } });
+        const ask: Call = ['request_human', { kind: 'other', input, prompt: 'What number?', choices: input === 'choice' ? [value, 'Another'] : null }];
+        const runner = kit.runner(scriptedModel([[ask], [['phone_call', callArgs('212-555-0188')]], [FINISH]]), fakeFabric());
+        runner.voice = voice.deps;
+        expect(await runner.advance(run.id, person.userId, null)).toBe('waiting_human');
+        const q = await kit.prisma.question.findFirstOrThrow({ where: { runId: run.id } });
+        await kit.answer(person.userId, run.id, { outcome: 'completed', value: input === 'choice' ? (q.options as { id: string }[])[0]!.id : value }, channel);
+        await runner.advance(run.id, person.userId, null);
+        expect([input, channel, voice.engine.calls.length]).toEqual([input, channel, dialled]);
+      }
+    });
+  });
+
   it("the owner's Stop during a call: the engine is told to hang up before any later event is handled; outcome stopped", async () => {
     let stopped = false;
     const voice = fakeVoiceDeps(app, (calls) => ({

@@ -91,6 +91,7 @@ Further Microsoft facts: the **client secret expires** (at most 24 months; every
 | `calendar_write` | `calendar.events` (add `calendar.readonly` for the calendar list) | **S** | `Calendars.ReadWrite` | Google: `sendUpdates=none` is available. Microsoft: no general "do not notify" is known: **unknown-needs-experiment** (#602 refuses attendee events then). |
 | `docs_read` | `drive.file` + `documents.readonly` + `spreadsheets.readonly` | **N** + **S** | `Files.Read` | **Google reads only files the owner pasted by id or link, or picked, or the app created**: no Drive search (that needs `drive.readonly`, **R**). Microsoft `Files.Read` reads the whole OneDrive. |
 | `docs_write` | `drive.file` + `documents` + `spreadsheets` | **N** + **S** | `Files.ReadWrite` (personal accounts only: `Files.ReadWrite.AppFolder`, narrower, expected, confirm) | Google: create a document or spreadsheet, append a row to a sheet by id. A **folder by id** the app did not create is not reachable with `drive.file` unless picked; the app should create and own one "Hexactra" folder. Microsoft `Files.ReadWrite` is the whole drive: say so in the consent text. |
+| `contacts_read` (E64.40, #1616) | `contacts.readonly` | **S** | `Contacts.Read` | Read only: looks up a person's phone numbers and addresses. Needs the People API enabled in the Google project. |
 
 Always requested: Google `openid email profile`; Microsoft `openid email profile offline_access User.Read`.
 
@@ -164,7 +165,7 @@ Menu names are as believed on 2026-11-19; follow the intent if a label moved. `<
 ### Google
 
 1. Open the Google Cloud console and create a project (project in the Workspace organisation only if you want an Internal app; otherwise any).
-2. **APIs and services, Library:** enable Gmail API, Google Calendar API, Google Docs API, Google Sheets API and Google Drive API (Cloud Pub/Sub only if push is added later).
+2. **APIs and services, Library:** enable Gmail API, Google Calendar API, Google Docs API, Google Sheets API, Google Drive API and People API (Cloud Pub/Sub only if push is added later).
 3. **Google Auth Platform** (formerly "OAuth consent screen"):
    - Branding: app name, user support email (an address you own), developer contact email. Logo, home page and authorised domains are optional for an unverified app.
    - Audience: **External** (or **Internal** if the project is in your Workspace organisation and only its accounts will connect). Set the publishing status to **In production** ("Publish app"). Leaving it in Testing makes every connection die after 7 days. Google may say verification is needed: for a personal deployment you do not submit it; you accept the unverified-app warning at connect time.

@@ -10,7 +10,7 @@ import { MicrosoftCapabilityProvider } from '../../src/connections/microsoft/mic
 import { microsoftAccountId } from '../../src/connections/microsoft/microsoft.constants';
 import { FakeGraph, type FakeAccount, type FakeAccountInit } from '../../src/connections/microsoft/testing/fake-graph';
 
-export const ALL_CAPS: Capability[] = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write'];
+export const ALL_CAPS: Capability[] = ['mail_read', 'mail_send', 'mail_modify', 'calendar_read', 'calendar_write', 'docs_read', 'docs_write', 'contacts_read'];
 
 export interface Harness {
   fake: FakeGraph;

@@ -30,6 +30,8 @@ import {
   type Cell,
   type CapabilityContext,
   type CapabilityProvider,
+  type Contact,
+  type ContactsCapability,
   type DeleteEventOptions,
   type DocumentsCapability,
   type EventPatch,
@@ -113,6 +115,7 @@ export class FakeAccount {
   readonly events: CalendarEvent[] = [];
   readonly busy: BusyBlock[] = [];
   readonly files: FileInfo[] = [];
+  readonly contacts: Contact[] = [];
   readonly docs = new Map<string, string>();
   /** Spreadsheet id to tab name to rows, exactly as written: a cell `=SUM(A1)` stays that text. */
   readonly sheets = new Map<string, Map<string, Cell[][]>>();
@@ -124,6 +127,12 @@ export class FakeAccount {
   /** Files the owner "picked" (`registerPickedFile` fails for any other id when `restrictToPicked` is on). */
   readonly picked = new Set<string>();
   restrictToPicked = false;
+
+  addContact(name: string, phones: (string | { number: string; label: string | null })[] = [], over: Partial<Contact> = {}): Contact {
+    const c: Contact = { id: newId('contact'), name, nickname: null, organization: null, phones: phones.map((p) => (typeof p === 'string' ? { number: p, label: 'mobile' } : p)), emails: [], ...over };
+    this.contacts.push(c);
+    return c;
+  }
 
   addMessage(input: FakeMessageInput = {}): FakeMessage {
     const id = input.id ?? newId('msg');
@@ -175,7 +184,7 @@ export class FakeAccount {
 }
 
 export interface FakeCall {
-  service: 'mail' | 'calendar' | 'documents' | 'files';
+  service: 'mail' | 'calendar' | 'documents' | 'contacts' | 'files';
   method: string;
   connectionId: string;
   args: unknown[];
@@ -201,7 +210,7 @@ export class FakeCapabilityProvider implements CapabilityProvider {
   private readonly accounts = new Map<string, FakeAccount>();
   private readonly failures: { key: string; error: Error; times: number }[] = [];
   /** Services this provider does not offer (the hub answers NOT_SUPPORTED). */
-  readonly without = new Set<'mail' | 'calendar' | 'documents' | 'files'>();
+  readonly without = new Set<'mail' | 'calendar' | 'documents' | 'contacts' | 'files'>();
 
   constructor(readonly provider: ConnectionProviderId = 'google') {}
 
@@ -236,6 +245,11 @@ export class FakeCapabilityProvider implements CapabilityProvider {
       throw f.error;
     }
     return this.account(ctx.connectionId);
+  }
+
+  contacts(ctx: CapabilityContext): ContactsCapability | undefined {
+    if (this.without.has('contacts')) return undefined;
+    return { list: async () => ({ contacts: [...(await this.enter(ctx, 'contacts', 'list', [])).contacts], truncated: false }) };
   }
 
   mail(ctx: CapabilityContext): MailCapability | undefined {
