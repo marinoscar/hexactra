@@ -21,12 +21,14 @@ export const SCOPE_OF: Record<Capability, string> = {
   calendar_write: 'Calendars.ReadWrite',
   docs_read: 'Files.Read',
   docs_write: 'Files.ReadWrite',
+  contacts_read: 'Contacts.Read',
 };
 
 /** A permission that includes a smaller one (Graph `*.ReadWrite` includes `*.Read`; `Mail.ReadWrite` does NOT include `Mail.Send`). */
 export const IMPLIED_BY: Record<string, readonly string[]> = {
   'Mail.Read': ['Mail.ReadWrite'],
   'Calendars.Read': ['Calendars.ReadWrite'],
+  'Contacts.Read': ['Contacts.ReadWrite'],
   'Files.Read': ['Files.ReadWrite', 'Files.Read.All', 'Files.ReadWrite.All'],
   'Files.ReadWrite': ['Files.ReadWrite.All'],
 };

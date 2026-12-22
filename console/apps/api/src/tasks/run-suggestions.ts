@@ -1,5 +1,5 @@
 // "This could have used your account" (E41.5, #702; reworded by E50.17, #987): a run that did account work in the browser (it visited a
-// webmail, calendar or files site of a provider) while it had no connection of that provider able to do that kind of work. Since every
+// webmail, calendar, files or contacts site of a provider) while it had no connection of that provider able to do that kind of work. Since every
 // connection the owner switched on is available to every run (E50.17), that can only be because the owner's account of that provider is
 // paused, or has that capability switched off: the line says which switch to turn on, on the Accounts and tools page. Information for the owner
 // only: never shown to the model, and it changes no setting. Computed from the run's own steps and snapshot, so no column is needed.
@@ -22,12 +22,13 @@ export interface SuggestedConnection {
   text: string;
 }
 
-const SERVICE_WORDS: Record<AccountService, string> = { mail: 'Mail', calendar: 'Calendar', files: 'Documents' };
+const SERVICE_WORDS: Record<AccountService, string> = { mail: 'Mail', calendar: 'Calendar', files: 'Documents', contacts: 'Contacts' };
 
 const CAPS: Record<AccountService, string[]> = {
   mail: ['mail_read', 'mail_send', 'mail_modify'],
   calendar: ['calendar_read', 'calendar_write'],
   files: ['docs_read', 'docs_write'],
+  contacts: ['contacts_read'],
 };
 
 /** The owner's accounts that could have done what the run did in the browser, had a switch been on. Empty for most runs. */

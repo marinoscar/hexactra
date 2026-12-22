@@ -170,6 +170,8 @@ export class FakeAccount {
   uploadsCancelled = 0;
   private seq = 0;
   scopes: string[] = [];
+  /** Outlook contacts, as Graph returns them. */
+  readonly contacts: Record<string, unknown>[] = [];
 
   constructor(init: FakeAccountInit) {
     this.email = init.email;

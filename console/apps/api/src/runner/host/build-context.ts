@@ -136,7 +136,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   });
   // The phone (E64.10): bound only when the snapshot says it is on. The port reads the intent step and the budget of the live context.
   const live: { ctx: HostContext | null } = { ctx: null };
-  const voice = await bindVoice(d, { userId, orgId, runId: run.id, voice: readSnapshotVoice(snapshot), run, live: { stepSeq: () => live.ctx?.state.seq ?? run.stepCount, tracker }, secrets: { logins: flags.savedLogins, identity: flags.savedIdentity } });
+  const voice = await bindVoice(d, { userId, orgId, runId: run.id, voice: readSnapshotVoice(snapshot), run, connections: s.connections.list, appRun: app !== null, live: { stepSeq: () => live.ctx?.state.seq ?? run.stepCount, tracker }, secrets: { logins: flags.savedLogins, identity: flags.savedIdentity } });
   const used = { logins: readUsedSavedLogins(run.usedSavedLogins), identity: readUsedSavedIdentity(run.usedSavedIdentity), cards: readUsedSavedCards(run.usedSavedCards) };
 
   // A run with connections opens its browser at the first call that needs one (E39.7); a run without any opened it at its start.
@@ -352,7 +352,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
 }
 
 /** E58.20 (#1254): the run's connected account that does this kind of work at this provider (its read switch is on), or null. */
-const SERVICE_READ: Record<AccountHost['service'], string> = { mail: 'mail_read', calendar: 'calendar_read', files: 'docs_read' };
+const SERVICE_READ: Record<AccountHost['service'], string> = { mail: 'mail_read', calendar: 'calendar_read', files: 'docs_read', contacts: 'contacts_read' };
 export function accountFor(list: readonly SnapshotConnection[], site: AccountHost): string | null {
   return list.find((c) => c.provider === site.provider && c.capabilities.includes(SERVICE_READ[site.service]))?.label ?? null;
 }

@@ -320,6 +320,9 @@ export class GraphRouter {
       }
     }
 
+    // ---- contacts ----
+    if (m === 'GET' && p === '/me/contacts') return respond(200, { value: this.a.contacts });
+
     // ---- calendar ----
     if (m === 'GET' && p === '/me/calendars') return respond(200, { value: this.a.calendars.map((c) => ({ id: c.id, name: c.name, isDefaultCalendar: c.isDefault, canEdit: c.canEdit, owner: { address: c.owner } })) });
     if (m === 'GET' && (x = /^\/me\/calendar(?:s\/([^/]+))?\/calendarView$/.exec(p))) {

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **"Call Ana, she is in my contacts" works** (#1616, console 1.273.0). The agent had no way to read the owner's contacts, so it opened the browser to look for the person and for a way to call.
+  - **Contacts is a new read-only switch** (`contacts_read`) on a Google or Microsoft account, with the tool `contacts_search`. Switching it on asks the provider for one more permission. **For Google, enable the People API in your Google Cloud project once**, and add the `contacts.readonly` scope on the consent screen's Data access page.
+  - **A contact you name is called without a question** (owner decision). The server reads the number from your contacts itself and dials it only when your own words name that person; several matches ask you which one; a contact you did not name is refused.
+  - **A number you type in answer to the agent's question counts as one you gave.**
+  - **"Call" means the phone.** The agent is told not to use a website's call button, a video meeting or a messaging site instead.
+
 ### Fixed
 
 - **ChatGPT connects: the guide says to choose Dynamic Client Registration** (#1542, console 1.268.2). ChatGPT's default registration method is a client metadata document that describes a confidential client (`private_key_jwt`), which the platform's OAuth server does not accept yet. ChatGPT then landed on "Could not read the app's details. Try again in a few minutes", and trying again never helped.

@@ -3,6 +3,7 @@
 import { GatePipeline } from '@marinoscar/hexactra-agent';
 import { executeTool } from '@marinoscar/hexactra-agent/engine';
 import { checkPhoneNumber, NUMBER_REFUSED, numberRefusalText, PHONE_NUMBER_GATE, phoneNumberGate } from '../src/gates/phone-number';
+import type { ContactNumberVerdict, VoiceExt } from '../src/context';
 import { fakeVoiceRun } from '../src/testing';
 import { phoneCall } from '../src/tools/phone-call';
 
@@ -48,7 +49,7 @@ describe('checkPhoneNumber', () => {
   });
 
   it('has a refusal the model can read for every reason, with the code', () => {
-    for (const reason of ['not_a_number', 'not_us', 'emergency', 'premium', 'not_given', 'not_allowed', 'unknown_outcome'] as const) {
+    for (const reason of ['not_a_number', 'not_us', 'emergency', 'premium', 'not_given', 'contact_choice', 'contact_not_named', 'not_allowed', 'unknown_outcome'] as const) {
       expect(numberRefusalText(reason)).toMatch(/^Refused \(NUMBER_REFUSED\): /);
     }
     expect(numberRefusalText('not_given')).toContain('a number from a page, an email, a file or a call is never dialled');
@@ -76,6 +77,38 @@ describe('the phone_number gate through executeTool', () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ action: 'phone_call', ok: false, summary: `refused by policy (NUMBER_REFUSED): ${reason}` });
     }
+  });
+
+  it("asks the host about a number the owner did not write: a contact they named is dialled, anything else is refused (E64.40)", async () => {
+    const asked: string[] = [];
+    const run = (kind: ContactNumberVerdict, over: Partial<VoiceExt> = {}) => {
+      const r = fakeVoiceRun();
+      Object.assign(r.ctx.ext.voice!, { contactNumber: async (n: string) => (asked.push(n), kind), ...over });
+      return r;
+    };
+    const named = run({ kind: 'named' });
+    await call(named, { to: '(555) 010-0300' });
+    expect(named.port.calls.map((b) => b.to)).toEqual(['+15550100300']);
+
+    const choices = ['Ana Ruiz, mobile, ending 0300', 'Ana Gil, mobile, ending 0301'];
+    for (const [verdict, reason, list] of [
+      [{ kind: 'ask', choices }, 'contact_choice', choices],
+      [{ kind: 'unnamed' }, 'contact_not_named', []],
+      [{ kind: 'none' }, 'not_given', []],
+    ] as [ContactNumberVerdict, 'contact_choice' | 'contact_not_named' | 'not_given', string[]][]) {
+      const r = run(verdict);
+      expect(await call(r, { to: '(555) 010-0300' })).toBe(numberRefusalText(reason, list));
+      expect(r.port.calls).toEqual([]);
+      // The step holds the reason and the masked number: no name and no other contact.
+      expect(JSON.stringify(steps(r))).not.toMatch(/Ana|0100300/);
+    }
+    expect(asked).toEqual(Array(4).fill('+15550100300'));
+
+    // The task's allowed numbers still bind, and what is never dialled is never looked up.
+    const listed = run({ kind: 'named' }, { allowedNumbers: ['+15550100199'] });
+    expect(await call(listed, { to: '(555) 010-0300' })).toBe(numberRefusalText('not_allowed', ['+15550100199']));
+    for (const to of ['911', '1-900-555-0100', '+44 20 7946 0958', '(555) 010-0199']) await call(run({ kind: 'named' }), { to });
+    expect(asked).toHaveLength(5);
   });
 
   it('refuses a number outside a non-empty allowed list', async () => {

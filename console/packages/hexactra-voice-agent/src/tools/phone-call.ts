@@ -16,7 +16,7 @@ import type { VoiceToolErrorCode } from '../ports';
 export { VOICE_SPAN_ATTRS };
 
 const parameters = z.object({
-  to: z.string().min(3).max(40).describe('The number to call, as the owner gave it (a United States number)'),
+  to: z.string().min(3).max(40).describe('The number to call, as the owner gave it or as contacts_search shows it (a United States number)'),
   goal: z.string().min(1).max(BRIEF_CAPS.goal).describe('What the call must achieve, what you may accept and the limits (amounts, dates, what to refuse)'),
   facts: z.array(z.string().min(1).max(BRIEF_CAPS.fact)).max(BRIEF_CAPS.facts).nullable().describe('Facts the call may need (an account name, a reference, a date), one per entry; never a password, a code or a card number'),
   language: z.enum(CALL_LANGUAGES).nullable().describe("The call's language: en or es. Null: the language of the owner's goal, else the owner's default"),
@@ -44,7 +44,7 @@ export const phoneCall = defineRunnerTool({
   group: 'phone',
   family: 'phone',
   description:
-    'Place a phone call for the owner to a number they gave. A voice agent talks to the person or the phone menu under your goal and facts, then reports how the call ended, what the other party said and what they reported. Put everything the call may need, and its limits, in the goal before you call. One call at a time.',
+    'Place a phone call for the owner, to a number they gave or a contact they named. A voice agent talks to the person or the phone menu under your goal and facts, then reports how the call ended, what the other party said and what they reported. Put everything the call may need, and its limits, in the goal before you call. One call at a time.',
   parameters,
   commits: true,
   available: (ctx: VoiceContext) => ctx.ext.voice?.enabled === true && ctx.ext.voice.port != null,

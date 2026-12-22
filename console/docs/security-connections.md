@@ -24,7 +24,7 @@ What still stops each misuse, threat by threat below: **the connection gate** (b
 
 ## What is at stake
 
-- **The owner's mail, calendar and documents**: read through a connection, and changed through it (send, create, append, upload).
+- **The owner's mail, calendar, documents and contacts** (contacts are read only): read through a connection, and changed through it (send, create, append, upload).
 - **The owner's name**: a message sent from their address, an event that invites other people.
 - **Tokens** the providers issued (a refresh token is a standing key to the account, up to the permissions the owner switched on), and the deployment's **app secrets** (the Google and Microsoft client secrets).
 - **Other people's addresses**: the recipients of a delivery or a mail.

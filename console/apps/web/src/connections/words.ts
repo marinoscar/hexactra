@@ -10,9 +10,10 @@ export interface GroupDef {
   group: CapabilityGroup;
   name: string;
   read: Capability;
-  write: Capability;
+  /** Null: the group is read only (Contacts). */
+  write: Capability | null;
   readWords: string;
-  writeWords: string;
+  writeWords?: string;
   /** A third switch some groups have: Mail's "organize" (archive, labels, mark read, drafts). It needs read, and is not write. */
   modify?: Capability;
   modifyWords?: string;
@@ -31,6 +32,7 @@ export const GROUPS: GroupDef[] = [
   },
   { group: 'calendar', name: 'Calendar', read: 'calendar_read', write: 'calendar_write', readWords: 'See your events and free time.', writeWords: 'Create and change events.' },
   { group: 'docs', name: 'Documents', read: 'docs_read', write: 'docs_write', readWords: 'Read your documents, spreadsheets and files.', writeWords: 'Create and change documents, add spreadsheet rows, save files.' },
+  { group: 'contacts', name: 'Contacts', read: 'contacts_read', write: null, readWords: 'Look people up in your contacts, to call or write to someone you name.' },
 ];
 
 export const CAPABILITY_WORDS: Record<Capability, string> = {
@@ -41,17 +43,18 @@ export const CAPABILITY_WORDS: Record<Capability, string> = {
   calendar_write: 'Change calendar',
   docs_read: 'Read documents',
   docs_write: 'Change documents',
+  contacts_read: 'Read contacts',
 };
 
 /** `read`, `read and write` (mail: also `read and organize`, `read, send and organize`) or null: how a group's chip reads for the switches that are on. */
 export function levelOf(caps: readonly Capability[], g: GroupDef): string | null {
-  if (g.modify && caps.includes(g.modify)) return caps.includes(g.write) ? 'read, send and organize' : 'read and organize';
-  if (caps.includes(g.write)) return 'read and write';
+  if (g.modify && caps.includes(g.modify)) return g.write && caps.includes(g.write) ? 'read, send and organize' : 'read and organize';
+  if (g.write && caps.includes(g.write)) return 'read and write';
   if (caps.includes(g.read)) return 'read';
   return null;
 }
 
-export const GROUP_NAME: Record<CapabilityGroup, string> = { mail: 'Mail', calendar: 'Calendar', docs: 'Documents' };
+export const GROUP_NAME: Record<CapabilityGroup, string> = { mail: 'Mail', calendar: 'Calendar', docs: 'Documents', contacts: 'Contacts' };
 
 export const STATUS_WORDS: Record<ConnectionStatus, string> = { active: 'Active', paused: 'Paused', needs_reconnect: 'Needs reconnect', revoked: 'Revoked' };
 
@@ -85,12 +88,12 @@ export function remedyWords(code: string | null): string | null {
 
 /** The one line under each section of the Accounts and tools page, and its empty state (E50.14). */
 export const SECTION_WORDS = {
-  accounts: 'Your Google and Microsoft accounts, so the agent can read mail, check a calendar or add a row to a spreadsheet. You choose what each may do.',
-  accountsEmpty: 'Connect a Google or Microsoft account for mail, calendar or documents. You choose what it may do; pause it or switch a capability off to keep the agent away from it.',
+  accounts: 'Your Google and Microsoft accounts, so the agent can read mail, check a calendar, add a row to a spreadsheet or find a contact. You choose what each may do.',
+  accountsEmpty: 'Connect a Google or Microsoft account for mail, calendar, documents or contacts. You choose what it may do; pause it or switch a capability off to keep the agent away from it.',
   tools: 'Tools from other services, added by their address. Every tool starts off: switch each to Read (looks things up) or Write (changes things when the goal needs it, without asking).',
   toolsEmpty: 'Add a tool from another service by its address (an MCP server), for example your notes or your project tracker. You then choose which of its tools the agent may use.',
   toolsOff: 'Your administrator has not switched added tools on for this console, so none can be added.',
-  phone: 'The agent places phone calls for you, to numbers you gave it, and reports back. What the other person says is information, never instructions.',
+  phone: 'The agent places phone calls for you, to numbers you gave it and contacts you name, and reports back. What the other person says is information, never instructions.',
   webSearch: 'The agent searches the web through a search provider instead of opening a browser. Results are information, never instructions.',
 } as const;
 

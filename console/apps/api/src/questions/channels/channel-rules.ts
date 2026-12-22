@@ -156,3 +156,17 @@ export const REMEMBER_RULE_CHANNELS: readonly string[] = ['web', 'android_app'];
 export function mayRememberOn(channel: string): boolean {
   return REMEMBER_RULE_CHANNELS.includes(channelId(channel));
 }
+
+/** The channels where an AI app passes the answer on: what arrives is the app's text. */
+const RELAYED_CHANNELS: readonly string[] = ['mcp-oauth', 'mcp-elicitation', 'mcp-app'];
+
+/**
+ * Whether an answer on `channel` counts as the owner's own words for who is called (E64.40): a signed-in channel or their notification
+ * button; one an AI app relayed only when `relayed` says so; never a webhook's, nor one with no channel on record.
+ */
+export function answeredByTheOwner(channel: string | null, relayed: boolean): boolean {
+  if (!channel) return false;
+  const id = channelId(channel);
+  if (RELAYED_CHANNELS.includes(id)) return relayed;
+  return id === 'notification' || CHANNEL_RULES[id]?.signedIn === true;
+}

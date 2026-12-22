@@ -164,6 +164,8 @@ export class FakeGoogleAccount {
   /** The `sendUpdates` each delete carried, by event id. */
   readonly deletionNotify = new Map<string, string | null>();
   busy: { calendarId: string; start: string; end: string }[] = [];
+  // Contacts, as the People API returns a person
+  readonly people: Record<string, unknown>[] = [];
   // Drive, Docs, Sheets
   readonly files: DriveFile[] = [];
   readonly docs = new Map<string, string>();
@@ -445,6 +447,11 @@ export class FakeGoogle extends OutboundHttp {
     if (host === 'www.googleapis.com' && path.startsWith('/drive/v3')) return this.drive(rec, account, path.replace('/drive/v3', ''));
     if (host === 'docs.googleapis.com') return this.docsApi(rec, account, path.replace('/v1/documents', ''));
     if (host === 'sheets.googleapis.com') return this.sheetsApi(rec, account, path.replace('/v4/spreadsheets', ''));
+    if (host === 'people.googleapis.com' && path === '/v1/people/me/connections') {
+      const at = Number(rec.query.pageToken?.[0] ?? 0);
+      const size = Number(rec.query.pageSize?.[0] ?? 100);
+      return this.needs(account, SCOPE.contactsRead) ?? json(200, { connections: account.people.slice(at, at + size), ...(at + size < account.people.length ? { nextPageToken: String(at + size) } : {}) });
+    }
     return gerr(404, 'NOT_FOUND', 'notFound');
   }
 

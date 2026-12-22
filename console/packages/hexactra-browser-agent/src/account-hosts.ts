@@ -1,8 +1,8 @@
-// Account work done in the browser (E41.5, #702): the webmail, calendar and files sites of the providers the owner can connect. A run that
+// Account work done in the browser (E41.5, #702): the webmail, calendar, files and contacts sites of the providers the owner can connect. A run that
 // visited one of them in the browser, while it had no connection of that provider for that kind of work, could have used the owner's account
 // instead: the owner is told so after the run (never the model, and nothing changes by itself). A small fixed list; a pure function.
 
-export type AccountService = 'mail' | 'calendar' | 'files';
+export type AccountService = 'mail' | 'calendar' | 'files' | 'contacts';
 export interface AccountHost {
   provider: 'google' | 'microsoft';
   service: AccountService;
@@ -16,6 +16,7 @@ const HOSTS: Record<string, AccountHost> = {
   'docs.google.com': { provider: 'google', service: 'files', name: 'Google Docs' },
   'drive.google.com': { provider: 'google', service: 'files', name: 'Google Drive' },
   'sheets.google.com': { provider: 'google', service: 'files', name: 'Google Sheets' },
+  'contacts.google.com': { provider: 'google', service: 'contacts', name: 'Google Contacts' },
   'outlook.live.com': { provider: 'microsoft', service: 'mail', name: 'Outlook' },
   'outlook.office.com': { provider: 'microsoft', service: 'mail', name: 'Outlook' },
   'outlook.office365.com': { provider: 'microsoft', service: 'mail', name: 'Outlook' },
@@ -57,6 +58,7 @@ const ACCOUNT_TOOLS: Record<AccountService, string> = {
   mail: 'mail_search, mail_read, mail_draft and mail_send',
   calendar: 'calendar_list, calendar_create_event and calendar_update_event',
   files: 'docs_search, docs_read, sheet_read, sheet_append_rows, sheet_update, folder_create, file_upload and file_trash',
+  contacts: 'contacts_search',
 };
 
 /** A sentence that refuses something ("Don't open Google Sheets in the browser") asks for nothing. */

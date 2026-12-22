@@ -4,6 +4,8 @@ import type { HarnessMemory, RunContext } from '@marinoscar/hexactra-agent';
 import type { CallLanguage } from './brief';
 import type { VoicePort } from './ports';
 
+export type ContactNumberVerdict = { kind: 'named' } | { kind: 'ask'; choices: string[] } | { kind: 'unnamed' } | { kind: 'none' };
+
 export interface VoiceExt {
   /** The phone is set up and switched on for this run's owner (and not a benchmark trial). False: `phone_call` is not offered. */
   enabled: boolean;
@@ -11,9 +13,15 @@ export interface VoiceExt {
   port: VoicePort | null;
   /**
    * The numbers the owner gave, in E.164 (`extractGivenNumbers` over the goal, the task's values and the owner's messages; E64.10). Only
-   * these are dialled. Entries that are not E.164 are normalised by the gate.
+   * these are dialled, and a number `contactNumber` allows. Entries that are not E.164 are normalised by the gate.
    */
   givenNumbers: ReadonlySet<string>;
+  /**
+   * Whether a number the owner did not write may be dialled because it belongs to a contact the owner's own text names (E64.40, owner decision
+   * 2026-12-22). The host decides from the owner's contacts, which it reads itself, and the owner's text; never from the model's words.
+   * `ask`: somebody else or another number fits too. Absent: no contacts, so only `givenNumbers` are dialled.
+   */
+  contactNumber?: (e164: string) => Promise<ContactNumberVerdict>;
   /** The task's allowed numbers (opt-in). Empty: any number the owner gave. Not empty: the number must also be in this list. */
   allowedNumbers: readonly string[];
   /** The owner's free-text instructions for the phone agent (the task's override, else the owner's, else the shipped text). */

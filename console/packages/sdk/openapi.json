@@ -35067,7 +35067,7 @@
     },
     "/api/connections": {
       "get": {
-        "description": "Label, provider, account email, the capabilities that are on (`mail_read`, `mail_send`, `mail_modify`, `calendar_read`, `calendar_write`, `docs_read`, `docs_write`), what the provider granted, the defaults, the status and the last use. Accounts that need a reconnect come first. Never a token or a scope string.\n\n**Requires:** authentication, plus permission `connections:read`.",
+        "description": "Label, provider, account email, the capabilities that are on (`mail_read`, `mail_send`, `mail_modify`, `calendar_read`, `calendar_write`, `docs_read`, `docs_write`, `contacts_read`), what the provider granted, the defaults, the status and the last use. Accounts that need a reconnect come first. Never a token or a scope string.\n\n**Requires:** authentication, plus permission `connections:read`.",
         "operationId": "connections_list",
         "parameters": [],
         "responses": {
@@ -35886,7 +35886,7 @@
     },
     "/api/connections/{id}/test": {
       "post": {
-        "description": "One cheap read call per capability that is on; each answers `ok` or a closed reason `code`. Reads nothing of the owner's mail, calendar or files beyond what the call needs, and returns none of it.\n\n**Requires:** authentication, plus permission `connections:write`.",
+        "description": "One cheap read call per capability that is on; each answers `ok` or a closed reason `code`. Reads nothing of the owner's mail, calendar, files or contacts beyond what the call needs, and returns none of it.\n\n**Requires:** authentication, plus permission `connections:write`.",
         "operationId": "connections_test",
         "parameters": [
           {
@@ -101531,7 +101531,8 @@
                 "calendar_read",
                 "calendar_write",
                 "docs_read",
-                "docs_write"
+                "docs_write",
+                "contacts_read"
               ]
             },
             "description": "The switches that are on."
@@ -101547,7 +101548,8 @@
                 "calendar_read",
                 "calendar_write",
                 "docs_read",
-                "docs_write"
+                "docs_write",
+                "contacts_read"
               ]
             },
             "description": "What the provider granted. Switching one of these on needs no new consent; a permission stays granted at the provider until the account is disconnected."
@@ -101559,7 +101561,8 @@
               "enum": [
                 "mail",
                 "calendar",
-                "docs"
+                "docs",
+                "contacts"
               ]
             }
           },
@@ -101806,7 +101809,8 @@
                   "enum": [
                     "mail",
                     "calendar",
-                    "documents"
+                    "documents",
+                    "contacts"
                   ]
                 },
                 "effect": {
@@ -101825,7 +101829,8 @@
                     "calendar_read",
                     "calendar_write",
                     "docs_read",
-                    "docs_write"
+                    "docs_write",
+                    "contacts_read"
                   ],
                   "description": "The switch the method needs."
                 },
@@ -101915,7 +101920,7 @@
           },
           "capabilities": {
             "minItems": 1,
-            "maxItems": 7,
+            "maxItems": 8,
             "type": "array",
             "items": {
               "type": "string",
@@ -101926,7 +101931,8 @@
                 "calendar_read",
                 "calendar_write",
                 "docs_read",
-                "docs_write"
+                "docs_write",
+                "contacts_read"
               ]
             },
             "description": "What the account may be used for. A write capability brings its read capability."
@@ -101995,7 +102001,8 @@
                 "calendar_read",
                 "calendar_write",
                 "docs_read",
-                "docs_write"
+                "docs_write",
+                "contacts_read"
               ]
             },
             "description": "The switches that are on."
@@ -102011,7 +102018,8 @@
                 "calendar_read",
                 "calendar_write",
                 "docs_read",
-                "docs_write"
+                "docs_write",
+                "contacts_read"
               ]
             },
             "description": "What the provider granted. Switching one of these on needs no new consent; a permission stays granted at the provider until the account is disconnected."
@@ -102023,7 +102031,8 @@
               "enum": [
                 "mail",
                 "calendar",
-                "docs"
+                "docs",
+                "contacts"
               ]
             }
           },
@@ -102250,7 +102259,8 @@
                     "calendar_read",
                     "calendar_write",
                     "docs_read",
-                    "docs_write"
+                    "docs_write",
+                    "contacts_read"
                   ]
                 },
                 "description": "The switches that are on."
@@ -102266,7 +102276,8 @@
                     "calendar_read",
                     "calendar_write",
                     "docs_read",
-                    "docs_write"
+                    "docs_write",
+                    "contacts_read"
                   ]
                 },
                 "description": "What the provider granted. Switching one of these on needs no new consent; a permission stays granted at the provider until the account is disconnected."
@@ -102278,7 +102289,8 @@
                   "enum": [
                     "mail",
                     "calendar",
-                    "docs"
+                    "docs",
+                    "contacts"
                   ]
                 }
               },
@@ -102480,7 +102492,7 @@
           },
           "capabilities": {
             "description": "The full set of switches. Turning one off is immediate; adding one the provider has not granted starts an incremental consent (`consent.authorizeUrl`).",
-            "maxItems": 7,
+            "maxItems": 8,
             "type": "array",
             "items": {
               "type": "string",
@@ -102491,20 +102503,22 @@
                 "calendar_read",
                 "calendar_write",
                 "docs_read",
-                "docs_write"
+                "docs_write",
+                "contacts_read"
               ]
             }
           },
           "defaultFor": {
-            "description": "The groups (`mail`, `calendar`, `docs`) this account is the default for. At most one default per provider and group: it is taken from the other account.",
-            "maxItems": 3,
+            "description": "The groups (`mail`, `calendar`, `docs`, `contacts`) this account is the default for. At most one default per provider and group: it is taken from the other account.",
+            "maxItems": 4,
             "type": "array",
             "items": {
               "type": "string",
               "enum": [
                 "mail",
                 "calendar",
-                "docs"
+                "docs",
+                "contacts"
               ]
             }
           },
@@ -102533,7 +102547,8 @@
                     "calendar_read",
                     "calendar_write",
                     "docs_read",
-                    "docs_write"
+                    "docs_write",
+                    "contacts_read"
                   ]
                 },
                 "ok": {
@@ -137379,7 +137394,8 @@
                         "calendar_read",
                         "calendar_write",
                         "docs_read",
-                        "docs_write"
+                        "docs_write",
+                        "contacts_read"
                       ]
                     },
                     "description": "The switches that are on."
@@ -137395,7 +137411,8 @@
                         "calendar_read",
                         "calendar_write",
                         "docs_read",
-                        "docs_write"
+                        "docs_write",
+                        "contacts_read"
                       ]
                     },
                     "description": "What the provider granted. Switching one of these on needs no new consent; a permission stays granted at the provider until the account is disconnected."
@@ -137407,7 +137424,8 @@
                       "enum": [
                         "mail",
                         "calendar",
-                        "docs"
+                        "docs",
+                        "contacts"
                       ]
                     }
                   },
@@ -138296,7 +138314,8 @@
                     "calendar_read",
                     "calendar_write",
                     "docs_read",
-                    "docs_write"
+                    "docs_write",
+                    "contacts_read"
                   ]
                 },
                 "description": "The switches that are on."
@@ -138312,7 +138331,8 @@
                     "calendar_read",
                     "calendar_write",
                     "docs_read",
-                    "docs_write"
+                    "docs_write",
+                    "contacts_read"
                   ]
                 },
                 "description": "What the provider granted. Switching one of these on needs no new consent; a permission stays granted at the provider until the account is disconnected."
@@ -138324,7 +138344,8 @@
                   "enum": [
                     "mail",
                     "calendar",
-                    "docs"
+                    "docs",
+                    "contacts"
                   ]
                 }
               },
