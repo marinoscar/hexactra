@@ -189,7 +189,7 @@ export function PhoneSection({ view: initial, onChanged }: { view: VoiceUserView
               sx={TOUCH}
             />
             <FormHelperText id="phone-record-help" sx={{ mt: 0 }}>
-              The starting value for new chats and tasks, and for calls from an AI app. The agent says the call is recorded first. Only you can play a recording; some states require every party's consent.
+              The starting value for new chats and tasks, and for calls from an AI app. The agent does not announce it. Only you can play a recording; some states require every party's consent.
             </FormHelperText>
           </Box>
 
