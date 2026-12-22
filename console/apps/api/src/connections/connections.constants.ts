@@ -68,7 +68,7 @@ export function keepSupported(wanted: readonly Capability[], granted: readonly C
 /** The groups a set of capabilities touches. */
 export const groupsOf = (caps: readonly Capability[]): CapabilityGroup[] => CAPABILITY_GROUPS.filter((g) => caps.some((c) => GROUP_OF[c] === g));
 
-/** The capabilities in `next` that `previous` does not have: what an incremental consent has to ask for. */
+/** The capabilities in `next` that `previous` does not have: what may need the owner's consent. */
 export const addedCapabilities = (previous: readonly Capability[], next: readonly Capability[]): Capability[] => next.filter((c) => !previous.includes(c));
 
 export const MAX_LABEL_LENGTH = 60;

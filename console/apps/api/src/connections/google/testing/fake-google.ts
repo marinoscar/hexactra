@@ -310,15 +310,17 @@ export class FakeGoogle extends OutboundHttp {
     return this.requests.filter((r) => re.test(`${r.method} ${r.host}${r.path}`));
   }
 
+  /** Each consent's refresh token with the scopes of THAT consent (E39.13): a token never gains what a later consent added. */
+  private readonly grants = new Map<string, { account: FakeGoogleAccount; scopes: string[] }>();
+
   /** What the browser does at Google: the account consents to the URL's scopes (minus `deny`) and the code comes back. */
   consent(authorizeUrl: string, account: FakeGoogleAccount, opts: { deny?: string[]; noRefreshToken?: boolean } = {}): { code: string; state: string } {
     const u = new URL(authorizeUrl);
     const p = u.searchParams;
     const requested = (p.get('scope') ?? '').split(' ').filter(Boolean);
     const granted = requested.filter((s) => !(opts.deny ?? []).includes(s));
-    if (p.get('include_granted_scopes') === 'true') for (const s of account.scopes) if (!granted.includes(s)) granted.push(s);
     const code = `fake-code-${++this.seq}-${randomUUID().slice(0, 8)}`;
-    this.codes.set(code, { account, scopes: granted, pending: { challenge: p.get('code_challenge') ?? '', scopes: requested, redirectUri: p.get('redirect_uri') ?? '', clientId: p.get('client_id') ?? '' }, noRefresh: opts.noRefreshToken === true });
+    this.codes.set(code, { account, scopes: granted, pending: { challenge: p.get('code_challenge') ?? '', scopes: requested, redirectUri: p.get('redirect_uri') ?? '', clientId: p.get('client_id') ?? '' }, noRefresh: opts.noRefreshToken === true || (p.get('prompt') !== 'consent' && [...this.grants.values()].some((g) => g.account === account)) });
     return { code, state: p.get('state') ?? '' };
   }
 
@@ -463,7 +465,7 @@ export class FakeGoogle extends OutboundHttp {
     if (basic) [id, secret] = Buffer.from(basic, 'base64').toString().split(':').map(decodeURIComponent) as [string, string];
     if (id !== this.client.id || (rec.path === '/token' && secret !== this.client.secret)) return json(401, { error: 'invalid_client' });
     if (rec.path === '/revoke') {
-      const a = this.accounts.find((x) => x.accessToken === f.token || x.refreshToken === f.token);
+      const a = this.accounts.find((x) => x.accessToken === f.token || x.refreshToken === f.token) ?? this.grants.get(f.token ?? '')?.account; // any token ends them all
       if (!a) return json(400, { error: 'invalid_token' });
       a.revoked = true;
       return json(200, {});
@@ -475,14 +477,20 @@ export class FakeGoogle extends OutboundHttp {
       if (!c) return json(400, { error: 'invalid_grant' });
       const challenge = createHash('sha256').update(f.code_verifier ?? '').digest('base64url');
       if (challenge !== c.pending.challenge || f.redirect_uri !== c.pending.redirectUri) return json(400, { error: 'invalid_grant' });
-      c.account.scopes = [...new Set([...c.account.scopes, ...c.scopes])];
+      c.account.scopes = [...c.scopes];
+      if (!c.noRefresh) {
+        c.account.refreshToken = `fake-refresh-${randomUUID()}`;
+        this.grants.set(c.account.refreshToken, { account: c.account, scopes: [...c.scopes] });
+      }
       c.account.revoked = false;
       c.account.accessToken = `fake-access-${randomUUID()}`;
       return json(200, { access_token: c.account.accessToken, expires_in: 3599, token_type: 'Bearer', scope: c.scopes.join(' '), ...(c.noRefresh ? {} : { refresh_token: c.account.refreshToken }) });
     }
     if (f.grant_type === 'refresh_token') {
-      const a = this.accounts.find((x) => x.refreshToken === f.refresh_token);
+      const grant = this.grants.get(f.refresh_token ?? '');
+      const a = grant?.account ?? this.accounts.find((x) => x.refreshToken === f.refresh_token);
       if (!a || a.revoked) return json(400, { error: 'invalid_grant' });
+      if (grant) a.scopes = [...grant.scopes];
       a.accessToken = `fake-access-${randomUUID()}`;
       return json(200, { access_token: a.accessToken, expires_in: 3599, token_type: 'Bearer', scope: a.scopes.join(' ') });
     }

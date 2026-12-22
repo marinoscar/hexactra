@@ -149,7 +149,7 @@ describe('connecting Google accounts', () => {
     expect(view.granted).toEqual(['mail_read']);
   });
 
-  it('incremental consent: switching Calendar on for a mail-only connection asks only for the calendar permission', async () => {
+  it('switching Calendar on for a mail-only connection asks for both, and both work after a refresh (E39.13, #1618)', async () => {
     const s = await login('gconn-inc');
     const a = fake.addAccount({ email: `person-a4-${stamp}@example.test`, scopes: [] });
     const r = await connect(s, a, { capabilities: ['mail_read'] });
@@ -159,16 +159,49 @@ describe('connecting Google accounts', () => {
     const u = new URL(patch.data.consent!.authorizeUrl);
     const asked = u.searchParams.get('scope')!.split(' ');
     expect(asked).toEqual(expect.arrayContaining([SCOPE.calendarRead]));
-    expect(asked).not.toContain(SCOPE.gmailRead);
-    expect(asked.filter((x) => x.includes('/auth/'))).toEqual([SCOPE.calendarRead]);
+    expect(asked.filter((x) => x.includes('/auth/')).sort()).toEqual([SCOPE.calendarRead, SCOPE.gmailRead].sort());
     expect(u.searchParams.get('include_granted_scopes')).toBe('true');
-    expect(u.searchParams.get('prompt')).toBeNull(); // the account already gave a refresh token
+    expect(u.searchParams.get('prompt')).toBe('consent'); // the refresh token on file does not cover the calendar
     expect(u.searchParams.get('login_hint')).toBe(a.email);
     const location = await consentAndReturn(patch.data.consent!.authorizeUrl, cookieOf(patch.headers['set-cookie']), a, {});
     expect(location).toContain('connect=connected');
     const view = (await call<{ capabilities: Capability[]; granted: Capability[] }>(s, 'GET', `/api/connections/${r.id}`)).data;
     expect(view.capabilities).toEqual(['mail_read', 'calendar_read']);
     expect(view.granted).toEqual(['mail_read', 'calendar_read']); // the mail permission is still granted
+    expect(a.revoked).toBe(false);
+    // The stored tokens really hold both: now, and once the access token is renewed from the stored refresh token.
+    for (const due of [false, true]) {
+      if (due) await prisma.connection.update({ where: { id: r.id }, data: { accessExpiresAt: new Date(Date.now() - 1000) } });
+      const t = await call<{ results: { capability: string; ok: boolean }[] }>(s, 'POST', `/api/connections/${r.id}/test`);
+      expect(t.data.results.map((x) => [x.capability, x.ok])).toEqual([['mail_read', true], ['calendar_read', true]]);
+    }
+  });
+
+  it('a permission granted before and unticked now is switched off and not listed as granted (E39.13)', async () => {
+    const s = await login('gconn-untick');
+    const a = fake.addAccount({ email: `person-a16-${stamp}@example.test`, scopes: [] });
+    const r = await connect(s, a, { capabilities: ['mail_read'] });
+    const patch = await call<{ consent: { authorizeUrl: string } }>(s, 'PATCH', `/api/connections/${r.id}`, { capabilities: ['mail_read', 'calendar_read'] });
+    const location = await consentAndReturn(patch.data.consent.authorizeUrl, cookieOf(patch.headers['set-cookie']), a, { deny: [SCOPE.gmailRead] });
+    expect(location).toContain('missing=mail_read');
+    const view = (await call<{ capabilities: Capability[]; granted: Capability[] }>(s, 'GET', `/api/connections/${r.id}`)).data;
+    expect([view.capabilities, view.granted]).toEqual([['calendar_read'], ['calendar_read']]);
+  });
+
+  it('a reconnect keeps the new grant alive and forgets the old "Sign-in rejected" report (E39.13)', async () => {
+    const s = await login('gconn-stale');
+    const a = fake.addAccount({ email: `person-a17-${stamp}@example.test`, scopes: [] });
+    const r = await connect(s, a, { capabilities: ['mail_read'] });
+    a.revoked = true;
+    await call(s, 'POST', `/api/connections/${r.id}/diagnose`);
+    const summary = async () => (await call<{ targetId: string; needsReconnect?: boolean }[]>(s, 'GET', '/api/connections/diagnostics/summary')).data.find((x) => x.targetId === r.id);
+    expect(await summary()).toMatchObject({ needsReconnect: true });
+    // Twice: the second one replaces a refresh token that works, and must not revoke the account's grant with it.
+    for (let i = 0; i < 2; i++) expect((await connect(s, a, { capabilities: ['mail_read'] })).id).toBe(r.id);
+    expect(await summary()).toBeUndefined();
+    expect(a.revoked).toBe(false);
+    await prisma.connection.update({ where: { id: r.id }, data: { accessExpiresAt: new Date(Date.now() - 1000) } });
+    await capabilities.mail({ connectionId: r.id, userId: s.userId }).search({});
   });
 });
 

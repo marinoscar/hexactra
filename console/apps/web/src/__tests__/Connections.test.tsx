@@ -205,6 +205,28 @@ describe('the list', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The server failed');
   });
 
+  it('a new sign-in is tested by itself, once, so an old "Sign-in rejected" does not stay (E39.13)', async () => {
+    const at = '2026-11-26T10:00:01.000Z';
+    let summary: unknown[] = [{ targetId: WORK.id, overall: 'fail', at, needsReconnect: true }];
+    const host = renderPage(
+      {
+        'GET /connections': [WORK],
+        'GET /connections/diagnostics/summary': () => summary,
+        [`POST /connections/${WORK.id}/diagnose`]: () => {
+          summary = [{ targetId: WORK.id, overall: 'pass', at, needsReconnect: false }];
+          return { id: 'r1', target: { kind: 'connection', id: WORK.id }, trigger: 'owner', overall: 'pass', startedAt: at, finishedAt: at, stages: [] };
+        },
+      },
+      WRITE,
+      `/settings/connections?connect=connected&connection=${WORK.id}`,
+    );
+    await screen.findByText('Connected Work.');
+    await waitFor(() => expect(within(row('Work')).getByTestId('health-chip')).toHaveTextContent(/^Working · checked/));
+    // (the quiet Reconnect of a narrow-Drive account may stay; the one that asks for attention is gone)
+    for (const b of within(row('Work')).queryAllByRole('button', { name: /Reconnect/ })) expect(b).toHaveAttribute('data-primary', 'false');
+    expect(host.requests.filter((r) => r.path === `/connections/${WORK.id}/diagnose`)).toHaveLength(1);
+  });
+
   it('coming back from the provider says what happened and names what was not allowed', async () => {
     renderPage({ 'GET /connections': [WORK] }, WRITE, `/settings/connections?connect=connected&connection=${WORK.id}&missing=calendar_write,docs_read`);
     expect(await screen.findByText(/Connected Work, but the provider did not allow: Change calendar, Read documents/)).toBeInTheDocument();

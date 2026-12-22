@@ -7222,7 +7222,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a connection, change what it can do, or make it the default
-         * @description Turning a capability off is immediate and local: the permission stays granted at the provider until you disconnect the account. Adding a capability the provider has not granted starts an incremental consent for just the extra permissions (`consent.authorizeUrl`, with the account as login hint, bound to this browser by a cookie set on this response); the switch comes on when the consent returns. `defaultFor` takes the default of those groups from the account that had it.
+         * @description Turning a capability off is immediate and local: the permission stays granted at the provider until you disconnect the account. Adding a capability the provider has not granted starts a consent for everything that will be on (`consent.authorizeUrl`, with the account as login hint, bound to this browser by a cookie set on this response); the switch comes on when the consent returns. `defaultFor` takes the default of those groups from the account that had it.
          *
          *     **Requires:** authentication, plus permission `connections:write`.
          */
@@ -21999,7 +21999,7 @@ export interface components {
         };
         UpdateConnectionDto: {
             label?: string;
-            /** @description The full set of switches. Turning one off is immediate; adding one the provider has not granted starts an incremental consent (`consent.authorizeUrl`). */
+            /** @description The full set of switches. Turning one off is immediate; adding one the provider has not granted starts a consent for everything that will be on (`consent.authorizeUrl`). */
             capabilities?: ("mail_read" | "mail_send" | "mail_modify" | "calendar_read" | "calendar_write" | "docs_read" | "docs_write" | "contacts_read")[];
             /** @description The groups (`mail`, `calendar`, `docs`, `contacts`) this account is the default for. At most one default per provider and group: it is taken from the other account. */
             defaultFor?: ("mail" | "calendar" | "docs" | "contacts")[];

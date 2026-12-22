@@ -85,6 +85,11 @@ export class DiagnosticsHistory {
     return toReport(row);
   }
 
+  /** Forgets the owner's reports of one target: they no longer describe it (a new sign-in replaced the one they tested). */
+  async clear(userId: string, kind: DiagnosticTargetKind, targetId: string): Promise<void> {
+    await this.prisma.forUser({ userId }).connectionDiagnostic.deleteMany({ where: { targetKind: kind, targetId } });
+  }
+
   /** The owner's last reports of one target, newest first. */
   async list(userId: string, kind: DiagnosticTargetKind, targetId: string, limit = DEFAULT_HISTORY): Promise<StoredDiagnosticReport[]> {
     const rows = await this.prisma.forUser({ userId }).connectionDiagnostic.findMany({

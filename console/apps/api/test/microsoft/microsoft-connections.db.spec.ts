@@ -202,7 +202,7 @@ describe('connecting Microsoft accounts', () => {
     expect(row.capabilities).toEqual(['mail_read', 'calendar_read']);
   });
 
-  it('switching a capability on later asks only for the added permission, and keeps what was granted', async () => {
+  it('switching a capability on later asks for the full set (E39.13), and keeps what was granted', async () => {
     const s = await login('mconn-incr');
     const a = fake.addAccount({ email: `person-a4-${stamp}@example.test`, kind: 'personal' });
     const r = await connect(s, a, { capabilities: ['mail_read'] });
@@ -211,7 +211,7 @@ describe('connecting Microsoft accounts', () => {
     const u = new URL(patch.data.consent!.authorizeUrl);
     const asked = u.searchParams.get('scope')!.split(' ');
     expect(asked).toContain('Calendars.Read');
-    expect(asked).not.toContain('Mail.Read');
+    expect(asked).toContain('Mail.Read');
     expect(u.searchParams.get('login_hint')).toBe(a.email);
     const loc = await consentAndReturn(patch.data.consent!.authorizeUrl, cookieOf(patch.headers['set-cookie']), a);
     expect(loc).toContain('connect=connected');

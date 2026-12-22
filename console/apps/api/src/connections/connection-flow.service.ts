@@ -3,8 +3,9 @@
 //
 //   start      a PKCE verifier (encrypted in the credential store) and `state` + a browser-binding value (only their SHA-256 on the
 //              flow row, single use, 10 minutes), then the provider's authorize URL. The same flow serves a new account, a
-//              reconnect (same account: the row is updated, never duplicated) and an incremental consent (a capability added
-//              later: only the extra permissions are asked, the account is the login hint).
+//              reconnect (same account: the row is updated, never duplicated) and an added capability (the account is the
+//              login hint). A consent always asks for everything the connection will have on, because the new grant replaces the
+//              old one and covers only what was asked (E39.13, #1618).
 //   callback   public (the browser arrives from the provider without our bearer token), so the flow is bound to the browser that
 //              started it: `state` must match a flow row AND the HttpOnly binding cookie set on `start` must match its hash.
 //              The flow row is deleted before anything is exchanged, so a code is used once. Then: exchange, read the account,
@@ -15,8 +16,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Connection } from '@prisma/client';
 
 import { OAuthClientError, codeChallengeS256, newCodeVerifier, randomToken, safeEqual, sha256Hex } from '../oauth-client';
+import { DiagnosticsHistory } from '../diagnostics/diagnostics-history.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { CAPABILITIES, CONNECT_TTL_MS, DEFAULT_RETURN_TO, MAX_CONNECTIONS_PER_USER, addedCapabilities, groupsOf, isProviderId, keepSupported, normalizeCapabilities, type Capability, type ConnectionProviderId } from './connections.constants';
+import { CAPABILITIES, CONNECT_TTL_MS, DEFAULT_RETURN_TO, MAX_CONNECTIONS_PER_USER, groupsOf, isProviderId, keepSupported, normalizeCapabilities, type Capability, type ConnectionProviderId } from './connections.constants';
 import { ConnectionError } from './connections.errors';
 import { CONNECTION_AUDIT, ConnectionEvents } from './connections.events';
 import { ConnectionApps } from './connection-apps.service';
@@ -44,10 +46,8 @@ export interface StartInput {
   label?: string | null;
   loginHint?: string | null;
   returnTo?: string | null;
-  /** An incremental consent for this connection (its account is the login hint). */
+  /** A consent for this connection, to add a capability (its account is the login hint). */
   connectionId?: string | null;
-  /** The capabilities already granted: only the others are asked for. */
-  alreadyGranted?: readonly Capability[];
 }
 
 export interface StartResult {
@@ -66,7 +66,6 @@ export function safeReturnTo(raw: string | null | undefined): string {
 /** The binding cookie of a flow, derived from its `state` (the callback reads `state` before it can know anything else). */
 export const bindingCookieName = (state: string): string => `hx_conn_${sha256Hex(state).slice(0, 16)}`;
 
-const union = <T>(a: readonly T[], b: readonly T[]): T[] => [...new Set([...a, ...b])];
 const sameSet = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 
 /** How long a callback that claimed its flow is remembered, so a duplicate delivery answers the same outcome (#672). */
@@ -108,11 +107,12 @@ export class ConnectionFlowService {
     private readonly apps: ConnectionApps,
     private readonly store: ConnectionTokenStore,
     private readonly events: ConnectionEvents,
+    private readonly history: DiagnosticsHistory,
   ) {}
 
   /**
    * E58.4: an administrator who switched Google back to `narrow` is honoured at the next reconnect: the full `drive` scope is no
-   * longer recorded (Google's incremental consent may still return it), as long as dropping it loses no capability (a reconnect
+   * longer recorded (Google may still return it), as long as dropping it loses no capability (a reconnect
    * that asked for mail only keeps `drive` until one asks for `drive.file` again).
    */
   private async honourDriveScope(provider: ConnectionProviderId, adapter: ConnectionProviderAdapter, scopes: string[]): Promise<string[]> {
@@ -131,11 +131,10 @@ export class ConnectionFlowService {
     const app = await this.apps.app(input.provider);
     if (!app) throw new ConnectionError('CONNECTION_PROVIDER_UNAVAILABLE', 'This provider cannot be connected on this deployment.', { reason: 'not_configured' });
 
-    const capabilities = normalizeCapabilities(input.capabilities);
-    const asked = input.connectionId ? addedCapabilities(input.alreadyGranted ?? [], capabilities) : capabilities;
+    const capabilities = normalizeCapabilities([...input.capabilities, ...(await this.keptOn(userId, input))]);
     // E58.4: Google's Drive permission is the administrator's choice (`full` by default); the adapter swaps `drive.file` for `drive`.
     const driveScope = input.provider === 'google' ? (await this.apps.system()).google.driveScope : undefined;
-    const scopes = adapter.scopesFor(asked.length > 0 ? asked : capabilities, driveScope ? { driveScope } : {});
+    const scopes = adapter.scopesFor(capabilities, driveScope ? { driveScope } : {});
     await this.assertLabelUsable(userId, input);
 
     const state = randomToken(32);
@@ -162,9 +161,17 @@ export class ConnectionFlowService {
       await this.prisma.connectionFlow.deleteMany({ where: { id: flow.id } });
       throw e;
     }
-    const authorizeUrl = adapter.authorizeUrl({ app, state, codeChallenge: codeChallengeS256(verifier), scopes, loginHint: input.loginHint?.trim() || null, incremental: Boolean(input.connectionId) });
+    const authorizeUrl = adapter.authorizeUrl({ app, state, codeChallenge: codeChallengeS256(verifier), scopes, loginHint: input.loginHint?.trim() || null });
     await this.events.audit(userId, CONNECTION_AUDIT.connectStarted, input.connectionId ?? flow.id, { provider: input.provider, capabilities, incremental: Boolean(input.connectionId) }, input.connectionId ? 'connection' : 'connection_flow');
     return { authorizeUrl, expiresAt, cookie: { name: bindingCookieName(state), value: binding, maxAgeSeconds: Math.floor(CONNECT_TTL_MS / 1000) } };
+  }
+
+  /** What the account being signed in to again has on: asked again too, or the new grant would not cover it. */
+  private async keptOn(userId: string, input: StartInput): Promise<Capability[]> {
+    const hint = input.loginHint?.trim();
+    if (input.connectionId || !hint) return []; // a change of a connection already names the full set
+    const row = await this.prisma.connection.findFirst({ where: { userId, provider: input.provider, accountEmail: { equals: hint, mode: 'insensitive' } } });
+    return row ? capabilitiesOf(row) : [];
   }
 
   /** A label the owner typed must be free, unless this is the reconnect of the account that has it. */
@@ -271,7 +278,7 @@ export class ConnectionFlowService {
     try {
       return await this.complete({ ...flow, provider }, adapter, app, tokens, back);
     } catch (e) {
-      await this.revokeQuietly(adapter, app, tokens.refreshToken ?? tokens.accessToken, tokens.refreshToken ? 'refresh_token' : 'access_token');
+      await this.dropGrant(adapter, app, tokens);
       return this.failed(flow.userId, flow.id, provider, 'exchange_failed', back, undefined, { ...causeOf(e), cause: 'save_failed' });
     }
   }
@@ -285,24 +292,24 @@ export class ConnectionFlowService {
       ? await this.prisma.connection.findFirst({ where: { id: flow.connectionId, userId } })
       : await this.prisma.connection.findUnique({ where: { userId_provider_accountId: { userId, provider, accountId: tokens.accountId } } });
     if (flow.connectionId && !existing) {
-      await this.revokeQuietly(adapter, app, tokens.refreshToken ?? tokens.accessToken, tokens.refreshToken ? 'refresh_token' : 'access_token');
+      await this.dropGrant(adapter, app, tokens);
       return this.failed(userId, flow.id, provider, 'state_invalid', back);
     }
-    // An incremental consent must be for the same account: a different one would graft its permissions onto this connection.
+    // A consent for a connection must be for its account: a different one would graft its permissions onto it.
     if (existing && flow.connectionId && existing.accountId !== tokens.accountId) {
-      await this.revokeQuietly(adapter, app, tokens.refreshToken ?? tokens.accessToken, tokens.refreshToken ? 'refresh_token' : 'access_token');
+      await this.dropGrant(adapter, app, tokens);
       return this.failed(userId, flow.id, provider, 'account_mismatch', back, existing.id);
     }
 
-    const previousRefresh = existing ? await this.store.refreshToken(userId, existing.id).catch(() => null) : null;
-    const refreshToken = tokens.refreshToken ?? previousRefresh;
+    // Without a refresh token the new permissions would last an hour: nothing is changed, and an earlier grant keeps working.
+    const refreshToken = tokens.refreshToken;
     if (!refreshToken) {
-      await this.revokeQuietly(adapter, app, tokens.accessToken, 'access_token');
+      await this.dropGrant(adapter, app, tokens);
       return this.failed(userId, flow.id, provider, 'no_refresh_token', back, existing?.id);
     }
 
-    // What the provider says it granted, nothing assumed: an empty answer grants nothing (an adapter fills in the requested scopes when its provider omits `scope`, RFC 6749 §5.1).
-    const grantedScopes = await this.honourDriveScope(provider, adapter, union(existing?.grantedScopes ?? [], tokens.scopes));
+    // What the provider says THIS grant covers, never a union with the old one it replaces (E39.13). Nothing assumed: an empty answer grants nothing (an adapter fills in the requested scopes when its provider omits `scope`, RFC 6749 §5.1).
+    const grantedScopes = await this.honourDriveScope(provider, adapter, [...new Set(tokens.scopes)]);
     const granted = adapter.capabilitiesGranted(grantedScopes);
     const desired = existing ? normalizeCapabilities([...requested, ...capabilitiesOf(existing)]) : requested;
     const capabilities = keepSupported(desired, granted);
@@ -310,11 +317,11 @@ export class ConnectionFlowService {
 
     if (!existing) {
       if (capabilities.length === 0) {
-        await this.revokeQuietly(adapter, app, refreshToken, 'refresh_token');
+        await this.dropGrant(adapter, app, tokens);
         return this.failed(userId, flow.id, provider, 'nothing_granted', back);
       }
       if ((await this.prisma.connection.count({ where: { userId } })) >= MAX_CONNECTIONS_PER_USER) {
-        await this.revokeQuietly(adapter, app, refreshToken, 'refresh_token');
+        await this.dropGrant(adapter, app, tokens);
         return this.failed(userId, flow.id, provider, 'limit', back);
       }
     }
@@ -365,8 +372,10 @@ export class ConnectionFlowService {
         throw e;
       }
     }
-    // A reconnect replaces the grant: the old refresh token is revoked at the provider (best effort).
-    if (previousRefresh && previousRefresh !== refreshToken) await this.revokeQuietly(adapter, app, previousRefresh, 'refresh_token');
+    // The replaced refresh token is only forgotten here, never revoked: at Google, revoking one token of an account can revoke
+    // everything the account granted this app, the new grant included (E39.13). Disconnect revokes.
+    // Earlier reports speak of the replaced sign-in ("Sign-in rejected"): the next test writes a new one.
+    if (!created) await this.history.clear(userId, 'connection', row.id).catch(() => undefined);
 
     await this.events.audit(userId, created ? CONNECTION_AUDIT.created : CONNECTION_AUDIT.updated, row.id, { provider, capabilities, missing, change: created ? 'connected' : flow.connectionId ? 'consent_added' : 'reconnected' });
     this.events.count(provider, created ? 'connected' : flow.connectionId ? 'consent_added' : 'reconnected');
@@ -389,6 +398,16 @@ export class ConnectionFlowService {
     this.log.warn(`connect failed: provider=${provider} reason=${outcome}${cause ? ` ${Object.entries(cause).map(([k, v]) => `${k}=${v}`).join(' ')}` : ''}`);
     this.events.count(provider, 'failed');
     return { outcome, returnTo, ...(connectionId ? { connectionId } : {}) };
+  }
+
+  /**
+   * Revokes a grant that is not kept, unless its account is connected here: at Google that would end the connection's own grant too
+   * (the owner picked their other account by mistake, or a save failed).
+   */
+  private async dropGrant(adapter: ConnectionProviderAdapter, app: ProviderApp, tokens: TokenSet & { accountId: string }): Promise<void> {
+    const connected = await this.prisma.connection.count({ where: { provider: adapter.id, accountId: tokens.accountId } }).catch(() => 1);
+    if (connected > 0) return;
+    await this.revokeQuietly(adapter, app, tokens.refreshToken ?? tokens.accessToken, tokens.refreshToken ? 'refresh_token' : 'access_token');
   }
 
   private async revokeQuietly(adapter: ConnectionProviderAdapter, app: ProviderApp, token: string, hint: 'access_token' | 'refresh_token'): Promise<void> {

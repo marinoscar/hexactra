@@ -37,11 +37,10 @@ export interface AuthorizeInput {
   app: ProviderApp;
   state: string;
   codeChallenge: string;
+  /** Everything the new grant must cover: it replaces the old one. */
   scopes: readonly string[];
-  /** The account to pre-select (an incremental consent always sets it). */
+  /** The account to pre-select (a consent for a connected account always sets it). */
   loginHint?: string | null;
-  /** Ask only for these scopes and keep the ones already granted (Google `include_granted_scopes`). */
-  incremental?: boolean;
 }
 
 export interface ExchangeInput {
@@ -121,7 +120,7 @@ export interface ConnectionProviderAdapter {
   readonly id: ConnectionProviderId;
   /** The least permissions the capabilities need (scopes at Google, permissions at Microsoft), from the decision record (E39.1). */
   scopesFor(capabilities: readonly Capability[], opts?: ScopeOptions): string[];
-  /** The URL the owner's browser is sent to: PKCE (S256), `state`, a login hint and incremental consent. */
+  /** The URL the owner's browser is sent to: PKCE (S256), `state`, a login hint. The scopes are the full set the connection needs, also when one is added (E39.13). */
   authorizeUrl(input: AuthorizeInput): string;
   /** Exchanges the code and reads the account's stable id and email. Throws `OAuthClientError`. */
   exchangeCode(input: ExchangeInput): Promise<TokenSet & AccountIdentity>;

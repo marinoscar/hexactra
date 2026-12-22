@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Adding a permission to an account keeps the ones it had** (#1618, console 1.273.2). After **Change what it can do** added Contacts to a Google account, mail, calendar and documents stopped working until a full Reconnect.
+  - **The consent asks for everything that will be on**, not only the new permission, and Hexactra records what the provider returned instead of adding it to the old list. Leave every permission ticked on Google's page: one you untick is switched off, and the page says so.
+  - **A reconnect no longer revokes the old sign-in at the provider,** because at Google that can end the new one too. Disconnect still revokes.
+  - **"Sign-in rejected" clears by itself.** A successful sign-in forgets the earlier test, and the page tests the account when you return.
 - **ChatGPT connects: the guide says to choose Dynamic Client Registration** (#1542, console 1.268.2). ChatGPT's default registration method is a client metadata document that describes a confidential client (`private_key_jwt`), which the platform's OAuth server does not accept yet. ChatGPT then landed on "Could not read the app's details. Try again in a few minutes", and trying again never helped.
   - **The guide and the preflight say what to do.** Settings → AI apps → Connect an AI app (and `docs/hosted-clients.md`) tell ChatGPT users to set **Registration method: Dynamic Client Registration (DCR)** in ChatGPT's Advanced OAuth settings. The ChatGPT steps now use the labels of the live client (checked 2026-12-14, #513), and the preflight's ChatGPT line carries the same hint.
   - **CI pins it.** The scripted-client spec presents ChatGPT's real client metadata document and pins the refusal, and a new profile, `chatgpt-dcr`, runs the whole journey the way ChatGPT connects today.
