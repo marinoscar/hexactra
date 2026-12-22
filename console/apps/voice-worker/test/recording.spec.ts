@@ -242,3 +242,71 @@ describe('CallRecorder', () => {
     expect(store.parts.map((p) => p.bytes.length)).toEqual([100, 50]);
   });
 });
+
+describe('the announcement in one breath with more speech (#1624)', () => {
+  /** A call whose agent streams its words; `say` is the model speaking. */
+  async function live(language: 'en' | 'es' = 'en', announceTimeoutMs = 5_000) {
+    h = await startWorker({ ...FAST, announceTimeoutMs });
+    const listeners = new Set<(t: string) => void>();
+    h.media.agentWords = (on) => {
+      listeners.add(on);
+      return () => void listeners.delete(on);
+    };
+    let endSpeech!: () => void;
+    h.media.speaking = new Promise((r) => (endSpeech = r));
+    expect((await h.post('/calls', request({ brief: { record: true, language } }))).status).toBe(202);
+    await until(() => h.media.dials === 1);
+    const call = h.media.lastCall;
+    call.events.answered();
+    await until(() => listeners.size === 1);
+    return { call, endSpeech, listeners, say: (t: string) => [...listeners].forEach((on) => on(t)) };
+  }
+
+  it.each([
+    ['en', ['Please note that ', 'this call is being', ' recorded.', ' Hi, I am calling about dinner.']],
+    ['es', ['Le informo que esta llamada', ' se está', ' grabando.', ' Hola, soy un asistente.']],
+  ] as const)('%s: recording starts once the line was said, while the agent still speaks', async (language, pieces) => {
+    const { call, say, listeners } = await live(language);
+    say(pieces[0]);
+    say(pieces[1]);
+    await tick(30);
+    expect(call.recordingStarted).toBe(false);
+    say(pieces[2]);
+    say(pieces[3]);
+    await until(() => call.recordingStarted);
+    expect(listeners.size).toBe(0);
+    // The whole stretch comes as one turn at its end: the line is not repeated in the transcript.
+    call.events.turn('agent', pieces.join(''));
+    await until(() => agentTurns().length === 2);
+    expect(agentTurns()).toEqual([RECORDING_LINE[language], pieces[3].trim()]);
+  });
+
+  it('speech that ends without the line starts no recording; the line said later does', async () => {
+    const { call, say, endSpeech } = await live();
+    say('Hi, I am an AI assistant.');
+    endSpeech();
+    call.events.turn('agent', 'Hi, I am an AI assistant.');
+    await until(() => agentTurns().length === 2);
+    await tick(30);
+    expect(call.recordingActs).toEqual([]);
+    say(' Please note that this call is being recorded.');
+    await until(() => call.recordingStarted);
+  });
+
+  it('never said within the limit: nothing is recorded, and the recording says why', async () => {
+    const { call, say, listeners } = await live('en', 60);
+    say('Hi, how are you?');
+    expect(await h.recordings.waitForComplete()).toEqual({ note: 'announcement_failed' });
+    expect(call.recordingActs).toEqual([]);
+    expect(listeners.size).toBe(0);
+    expect(call.hungUp).toBe(false);
+  });
+
+  it('a model that sends no words is taken at the end of its speech', async () => {
+    const { call, endSpeech } = await live();
+    await tick(30);
+    expect(call.recordingActs).toEqual([]);
+    endSpeech();
+    await until(() => call.recordingStarted);
+  });
+});

@@ -37,7 +37,8 @@ import type { Logger } from '../log';
 import { CALL_AUDIO, LIVEKIT_URL, type CheckResult, type EndDetail, type EndFailure, type LiveKitProject } from '../contract';
 import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from '../media';
 import { mintListenToken } from './listen-token';
-import { withReserve, type ReserveStats } from './voice-reserve';
+import { waitSaid } from './said';
+import { RESERVE_MAX_MS, withReserve, type ReserveStats } from './voice-reserve';
 
 export interface LiveKitConfig {
   /** `wss://<project>.livekit.cloud` or a self-hosted server. */
@@ -201,12 +202,22 @@ export const bargeInVad = (): inference.VAD => new inference.VAD({ model: 'siler
 /** How long the recorder waits for a track that is late before it writes silence for it (#1622; the library's 100 ms cut words). */
 export const RECORD_LATE_MS = 400;
 
+/** The words come a little before their sound, and the reserve holds the sound back: how long until a line just read was heard (#1624). */
+const HEARD_AFTER_MS = RESERVE_MAX_MS + 600;
+
 /** The agent is taken as finished speaking after this long without its voice playing (it may pause between two sentences). */
 const SPOKEN_QUIET_MS = 700;
 
 /** The live voice model with a reserve in front of its voice (`voice-reserve.ts`, #1622). `pacing` is the newest session's. */
 export class SteadyVoiceModel extends openai.realtime.GPTLiveModel {
   pacing: ReserveStats = { dry: 0, lateMs: 0, worstMs: 0 };
+  private readonly listeners = new Set<(text: string) => void>();
+
+  /** Every piece of the agent's words from now on, as the model streams them (#1624). Returns how to stop. */
+  words(on: (text: string) => void): () => void {
+    this.listeners.add(on);
+    return () => void this.listeners.delete(on);
+  }
 
   override session(): ReturnType<openai.realtime.GPTLiveModel['session']> {
     const session = super.session();
@@ -216,10 +227,15 @@ export class SteadyVoiceModel extends openai.realtime.GPTLiveModel {
       speaking: (p) => gate.update(p.frame),
     });
     this.pacing = stats;
+    session.on('transcript_delta', (e) => {
+      for (const on of [...this.listeners]) on(e.text);
+    });
     Object.defineProperty(session, 'audioStream', { value: stream });
     return session;
   }
 }
+
+const sayExactly = (text: string) => `Say exactly this sentence and nothing else: "${text.replace(/"/g, "'")}"`;
 
 export class LiveKitMedia implements MediaAdapter {
   constructor(
@@ -402,8 +418,16 @@ export class LiveKitMedia implements MediaAdapter {
     const removeListeners = () => Promise.all([...listeners.keys()].map((id) => rooms.removeParticipant(roomName, id).catch(() => undefined)));
     return {
       say: async (text) => {
-        await session.generateReply({ instructions: `Say exactly this sentence and nothing else: "${text.replace(/"/g, "'")}"` }).waitForPlayout();
+        await session.generateReply({ instructions: sayExactly(text) }).waitForPlayout();
       },
+      announce: (text, said, timeoutMs) =>
+        waitSaid({
+          words: (on) => model.words(on),
+          said,
+          spoken: session.generateReply({ instructions: sayExactly(text) }).waitForPlayout().then(() => undefined),
+          settleMs: HEARD_AFTER_MS,
+          timeoutMs,
+        }),
       reply: async (instruction) => {
         await session.generateReply({ instructions: instruction }).waitForPlayout();
       },

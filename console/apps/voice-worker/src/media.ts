@@ -58,6 +58,11 @@ export interface ListenGrant {
 export interface MediaCall {
   /** Says a fixed line (a closing line). Resolves when it was spoken, or rejects. */
   say(text: string): Promise<void>;
+  /**
+   * Says a fixed line and resolves as soon as it was heard, also when the agent goes on talking after it (#1624). `said` tells whether
+   * the agent's words so far hold the line. Rejects when it was not said within `timeoutMs`.
+   */
+  announce(text: string, said: (heard: string) => boolean, timeoutMs: number): Promise<void>;
   /** Asks the model for one reply under an instruction of the worker (leave a voicemail message). */
   reply(instruction: string): Promise<void>;
   /** Resolves when the agent finished what it is saying (#1622), or at once when it says nothing. */

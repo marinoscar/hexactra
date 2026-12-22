@@ -150,6 +150,13 @@ describe('the live voice model with the reserve (#1622)', () => {
     expect(got).toEqual(Array.from({ length: 30 }, (_, n) => 5000 + n));
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(model.pacing.dry).toBe(0);
+    // The agent's words reach a listener as they are streamed, until it stops listening (#1624).
+    const heard: string[] = [];
+    const stop = model.words((t) => heard.push(t));
+    feed.handleEvent({ type: 'session.output_transcript.delta', delta: 'Please note', start_ms: 0, end_ms: 400 });
+    stop();
+    feed.handleEvent({ type: 'session.output_transcript.delta', delta: ' that', start_ms: 400, end_ms: 500 });
+    expect(heard).toEqual(['Please note']);
     // One late piece past the reserve is seen by the counts the worker logs.
     await new Promise((r) => setTimeout(r, 750));
     feed.handleEvent({ type: 'session.output_audio.delta', delta: delta(6000) });

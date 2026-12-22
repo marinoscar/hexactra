@@ -296,7 +296,8 @@ Off by default. Three switches, one per place a call can come from (#1599):
 When on, that run's calls are recorded:
 
 - The agent first says "Please note that this call is being recorded." (in Spanish: "Le informo que esta llamada se está grabando."),
-  and only then starts recording. If it cannot say it, nothing is recorded.
+  and only then starts recording, about a second after that sentence, also when it goes straight on talking (#1624). If it does not say
+  it within 30 seconds, nothing is recorded and the call's card says so.
 - Recording stops at the point you Join (your part of the call is never recorded), and at the administrator's longest recording.
 - **Play recording** on the call's card plays it to you only, through a link valid 15 minutes; you can delete it there. It is not
   masked: it holds everything said.
