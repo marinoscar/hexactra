@@ -73,11 +73,13 @@ export interface CallTimings {
   transferTimeoutMs: number;
   /** After the agent's goodbye, how long of silence before the worker hangs up itself (#1610). */
   goodbyeSilenceMs: number;
+  /** After `end_call`, how long the agent may finish its goodbye before the worker hangs up (#1622). */
+  goodbyeMaxMs: number;
   link: Partial<ConsoleLinkOptions>;
   recorder?: Partial<RecorderOptions>;
 }
 
-export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, goodbyeSilenceMs: 6_000, link: {} };
+export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, goodbyeSilenceMs: 6_000, goodbyeMaxMs: 6_000, link: {} };
 
 /** The fact a transfer the owner did not answer leaves in the result (E64.12): the owner calls back. */
 export const FOLLOW_UP_REPORT = { key: 'follow_up', value: 'owner to call back' } as const;
@@ -127,6 +129,8 @@ export class CallSession {
   /** While the recording line is said, the media's own echo of it is not a turn (the core sent the fixed text). */
   private announcing = false;
   private recordingDone: Promise<void> = Promise.resolve();
+  /** The outcome of the model's `end_call`, while its goodbye is still being heard (#1622). */
+  private saidEnd: CallOutcome | null = null;
 
   constructor(
     private readonly req: StartCallRequest,
@@ -414,6 +418,8 @@ export class CallSession {
     if (how === 'no_answer') return this.end(this.answered ? 'completed' : 'no_answer');
     if (how === 'failed') return this.end('failed', { error: 'CALL_FAILED', ...(detail ? { detail } : {}) });
     if (this.transferred) return this.end('transferred');
+    // They hung up during the agent's goodbye: the outcome is the one the model gave.
+    if (this.saidEnd) return this.end(this.saidEnd, this.saidEnd === 'failed' ? { error: 'CALL_FAILED' } : {});
     if (this.voicemailSeen) return this.end('voicemail');
     return this.end(this.answered ? 'completed' : 'no_answer');
   }
@@ -443,7 +449,7 @@ export class CallSession {
       }
       case 'end_call': {
         const outcome = (END_CALL_OUTCOMES as readonly string[]).includes(a.outcome as string) ? (a.outcome as CallOutcome) : 'completed';
-        void this.end(outcome, outcome === 'failed' ? { error: 'CALL_FAILED' } : {});
+        void this.finishAndEnd(outcome);
         return TOOL_ANSWERS.ending;
       }
       case 'report': {
@@ -457,6 +463,15 @@ export class CallSession {
       default:
         return TOOL_ANSWERS.refused;
     }
+  }
+
+  /** The model hung up: its goodbye is heard to the end first, within a limit (#1622). Stop and the other party hanging up do not wait. */
+  private async finishAndEnd(outcome: CallOutcome): Promise<void> {
+    if (this.saidEnd) return;
+    this.saidEnd = outcome;
+    const media = this.media;
+    if (media && !this.transferred) await this.within(() => media.spoken(), this.timings.goodbyeMaxMs);
+    await this.end(outcome, outcome === 'failed' ? { error: 'CALL_FAILED' } : {});
   }
 
   private async sendSecret(label: unknown): Promise<string> {

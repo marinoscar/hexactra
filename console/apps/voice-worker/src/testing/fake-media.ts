@@ -63,6 +63,8 @@ export class FakeMedia implements MediaAdapter {
   private recordingFails = 0;
   /** How the owner's phone answers a transfer: `answer` at once (default), `no_answer` (it rings until the worker gives up), `fail`. */
   ownerAnswers: 'answer' | 'no_answer' | 'fail' = 'answer';
+  /** What `spoken` waits for: the agent's sentence in progress (nothing by default, #1622). */
+  speaking: Promise<void> = Promise.resolve();
   configured = true;
   /** What `/check` answers, and the projects it was asked about (#1591). */
   checkResult: CheckResult = 'ok';
@@ -156,6 +158,7 @@ export class FakeMedia implements MediaAdapter {
         fake.replies.push(instruction);
         this.modelMessages.push(instruction);
       },
+      spoken: () => this.speaking,
       sendDtmf: async (digits) => {
         fake.dtmf.push(digits);
       },

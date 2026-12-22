@@ -60,6 +60,8 @@ export interface MediaCall {
   say(text: string): Promise<void>;
   /** Asks the model for one reply under an instruction of the worker (leave a voicemail message). */
   reply(instruction: string): Promise<void>;
+  /** Resolves when the agent finished what it is saying (#1622), or at once when it says nothing. */
+  spoken(): Promise<void>;
   sendDtmf(digits: string): Promise<void>;
   /**
    * Dials the owner's number into the call (Join, E64.12) and resolves once the owner answered; rejects when they did not answer within

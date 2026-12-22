@@ -37,6 +37,7 @@ import type { Logger } from '../log';
 import { CALL_AUDIO, LIVEKIT_URL, type CheckResult, type EndDetail, type EndFailure, type LiveKitProject } from '../contract';
 import { DialError, type DialRequest, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from '../media';
 import { mintListenToken } from './listen-token';
+import { withReserve, type ReserveStats } from './voice-reserve';
 
 export interface LiveKitConfig {
   /** `wss://<project>.livekit.cloud` or a self-hosted server. */
@@ -197,6 +198,29 @@ export const sipLegOptions = (identity: string): { krispEnabled?: true } => (ide
  */
 export const bargeInVad = (): inference.VAD => new inference.VAD({ model: 'silero' });
 
+/** How long the recorder waits for a track that is late before it writes silence for it (#1622; the library's 100 ms cut words). */
+export const RECORD_LATE_MS = 400;
+
+/** The agent is taken as finished speaking after this long without its voice playing (it may pause between two sentences). */
+const SPOKEN_QUIET_MS = 700;
+
+/** The live voice model with a reserve in front of its voice (`voice-reserve.ts`, #1622). `pacing` is the newest session's. */
+export class SteadyVoiceModel extends openai.realtime.GPTLiveModel {
+  pacing: ReserveStats = { dry: 0, lateMs: 0, worstMs: 0 };
+
+  override session(): ReturnType<openai.realtime.GPTLiveModel['session']> {
+    const session = super.session();
+    const gate = this.audioGate();
+    const { stream, stats } = withReserve(session.audioStream, {
+      durationMs: (p) => (p.frame.samplesPerChannel / p.frame.sampleRate) * 1000,
+      speaking: (p) => gate.update(p.frame),
+    });
+    this.pacing = stats;
+    Object.defineProperty(session, 'audioStream', { value: stream });
+    return session;
+  }
+}
+
 export class LiveKitMedia implements MediaAdapter {
   constructor(
     private readonly config: LiveKitConfig | null,
@@ -255,6 +279,7 @@ export class LiveKitMedia implements MediaAdapter {
     // Nothing has reached the phone network until createSipParticipant below: any failure up to there is known.
     let room: Room;
     let session: voice.AgentSession;
+    let model: SteadyVoiceModel;
     // Which part of the set-up is running, so a failure says where (#1595).
     let stage: EndFailure = 'livekit_room';
     try {
@@ -270,7 +295,7 @@ export class LiveKitMedia implements MediaAdapter {
       ensureAgentsLogger();
       const delegation = req.model.options?.delegation;
       const responsesModel = req.model.options?.responsesModel;
-      const model = new openai.realtime.GPTLiveModel({
+      model = new SteadyVoiceModel({
         model: req.model.model,
         ...(req.model.voice ? { voice: req.model.voice } : {}),
         apiKey: req.model.apiKey,
@@ -382,6 +407,12 @@ export class LiveKitMedia implements MediaAdapter {
       reply: async (instruction) => {
         await session.generateReply({ instructions: instruction }).waitForPlayout();
       },
+      spoken: async () => {
+        for (let quiet = 0; quiet < SPOKEN_QUIET_MS && !closed; quiet += 100) {
+          await new Promise((r) => setTimeout(r, 100));
+          if (session.agentState === 'speaking') quiet = -100;
+        }
+      },
       sendDtmf: async (digits) => {
         for (const d of digits) {
           await room.localParticipant!.publishDtmf(DTMF_CODE[d]!, d);
@@ -447,7 +478,7 @@ export class LiveKitMedia implements MediaAdapter {
         const theirs = audioTrack(callee?.trackPublications);
         const ours = audioTrack(room.localParticipant?.trackPublications);
         if (!theirs || !ours) throw new Error('no audio track to record');
-        const m = new AudioMixer(CALL_AUDIO.sampleRate, CALL_AUDIO.channels, { blocksize: CALL_AUDIO.sampleRate / 10 });
+        const m = new AudioMixer(CALL_AUDIO.sampleRate, CALL_AUDIO.channels, { blocksize: CALL_AUDIO.sampleRate / 10, streamTimeoutMs: RECORD_LATE_MS });
         m.addStream(new AudioStream(theirs, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
         m.addStream(new AudioStream(ours, CALL_AUDIO.sampleRate, CALL_AUDIO.channels));
         mixer = m;
@@ -469,6 +500,8 @@ export class LiveKitMedia implements MediaAdapter {
         left = true;
         closed = true;
         clearInterval(usage);
+        // Counts only (#1622): `dry` above 0 means the voice still broke up, because its audio reached the worker too late.
+        this.logger.log('info', 'voice_pacing', { dry: model.pacing.dry, late_ms: model.pacing.lateMs, worst_ms: model.pacing.worstMs });
         await stopRecording();
         if (listenSweep) clearInterval(listenSweep);
         await rooms.deleteRoom(roomName).catch(() => undefined);
