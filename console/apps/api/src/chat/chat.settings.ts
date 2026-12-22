@@ -1,6 +1,8 @@
 import { registerUserSettingsNamespaces, type UserSettingsNamespace } from '@marinoscar/platform-api/settings';
 import { z } from 'zod';
 
+import { policyRefSchema } from '../policies/policies.schemas';
+
 /**
  * The `chat` namespace of a USER's settings document (E51.2, #1007): whether
  * the chat reads the owner's saved tasks and runs one when it fits ("Use my
@@ -10,8 +12,23 @@ import { z } from 'zod';
  * `SettingsModule.forRoot()` composes the request bodies (the import in
  * src/platform/platform.ts), so `GET/PATCH /api/user-settings` carry it.
  */
+/** What a new chat starts with (#1626): each value is there once the owner chose it in a chat. See `chat-remembered.ts`. */
+export const rememberedChatSettingsSchema = z
+  .object({
+    recordVideo: z.boolean().describe('Record a video of the runs.'),
+    recordCalls: z.boolean().describe('Record call audio.'),
+    profile: z.string().trim().min(1).max(32).describe('The browser profile.'),
+    hostId: z.uuid().nullable().describe('The machine; `null` lets the console choose.'),
+    hostFallback: z.boolean().describe('Whether another machine may be used when that one is offline.'),
+    policyId: policyRefSchema.nullable().describe('The agent policy; `null` follows the default policy.'),
+  })
+  .partial();
+export type RememberedChatSettings = z.infer<typeof rememberedChatSettingsSchema>;
+export const REMEMBERED_KEYS = Object.keys(rememberedChatSettingsSchema.shape) as (keyof RememberedChatSettings)[];
+
 export const chatSettingsSchema = z.object({
   useSavedTasks: z.boolean().describe('Let the chat use one of your saved tasks when it does what you ask. On by default.'),
+  remembered: rememberedChatSettingsSchema.optional().describe('What a new chat starts with: the settings you last chose in a chat. A value left out is the default.'),
 });
 export type ChatSettings = z.infer<typeof chatSettingsSchema>;
 export const chatSettingsPatchSchema = chatSettingsSchema.partial();
@@ -28,13 +45,14 @@ export function chatSettingsOf(doc: unknown): ChatSettings {
 
 export const CHAT_USER_SETTINGS = {
   key: 'chat',
-  description: 'Chat: whether the chat may use your saved tasks when one fits.',
+  description: 'Chat: whether the chat may use your saved tasks when one fits, and the settings a new chat starts with.',
   schema: chatSettingsSchema,
   patchSchema: chatSettingsPatchSchema,
   merge: (current: ChatSettings | undefined, patch: ChatSettingsPatch | null | undefined): ChatSettings | undefined => {
     if (patch === null) return undefined;
     if (patch === undefined) return current;
-    return { ...CHAT_SETTINGS_DEFAULTS, ...current, ...patch };
+    const remembered = patch.remembered ? { ...current?.remembered, ...patch.remembered } : current?.remembered;
+    return { ...CHAT_SETTINGS_DEFAULTS, ...current, ...patch, ...(remembered ? { remembered } : {}) };
   },
 } satisfies UserSettingsNamespace<'chat', ChatSettings, ChatSettingsPatch>;
 

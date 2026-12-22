@@ -26,8 +26,8 @@ const runSettings = {
   useSavedLogins: z.boolean().meta({ deprecated: true }).describe("Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. A chat's runs sign in from the owner's saved logins whenever the deployment's secrets switch is on and the owner's provider is ready."),
   useSavedIdentity: z.boolean().meta({ deprecated: true }).describe("Deprecated (E58.10, #1227): accepted and ignored; always `true` in a response. Saved identity details are always on with saved logins when the provider holds them."),
   useSavedCards: z.boolean().describe("Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: the agent never sees a card value. Off by default."),
-  recordVideo: z.boolean().describe("Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it."),
-  recordCalls: z.boolean().describe("Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."),
+  recordVideo: z.boolean().describe("Record a video of the chat's runs (epic #755). A new chat starts from what the owner last chose (off at first). The video is not masked: anything on the page or typed into it is visible; only the owner can watch it."),
+  recordCalls: z.boolean().describe("Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from what the owner last chose in a chat, else their Phone settings (off by default)."),
   connectionsMode: z.enum(['all', 'listed']).meta({ deprecated: true }).describe('Deprecated (E50.17): accepted and ignored for one release (#969 added it). A chat may use everything its owner switched on in Accounts and tools.'),
   connections: connectionSelectionsField,
 };
@@ -39,7 +39,10 @@ export const listChatsSchema = z.object({
   limit: z.coerce.number().int().min(1).max(CHATS_PAGE_MAX).default(30).describe(`Rows to return: 1 to ${CHATS_PAGE_MAX}. Default 30.`),
 });
 
-/** `POST /chats`: every field optional; the title comes from the first message when it is absent. */
+/**
+ * `POST /chats`: every field optional; the title comes from the first message when it is absent. The profile, machine, policy and
+ * recording settings left out start from what the owner last chose (#1626).
+ */
 export const createChatSchema = z.object({
   title: title.optional(),
   profile: runSettings.profile.optional(),

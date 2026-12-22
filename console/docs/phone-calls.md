@@ -288,7 +288,8 @@ saved value and every keypad entry of a secret goes to you (Join, or a call-back
 
 Off by default. Three switches, one per place a call can come from (#1599):
 
-- **Your default:** Accounts and tools → Phone → **Record call audio**. A new chat and a new task start from it, and so does a run
+- **Your default:** Accounts and tools → Phone → **Record call audio**. A new task starts from it, a new chat does until you choose in a
+  chat (then your last choice wins, #1626, [chat.md](chat.md#a-new-chat-remembers-your-last-choices-1626)), and so does a run
   started without `recordCalls` (the API, the CLI, an AI app's `run_goal`).
 - **A chat:** Chat settings → **Record call audio** (shown while your phone is on). The chat's runs record their calls.
 - **A task:** the task's **Record call audio** (below), or `recordCalls` on a run's start request, which wins.

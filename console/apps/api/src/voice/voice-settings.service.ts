@@ -322,7 +322,9 @@ export class VoiceSettingsService {
     const hold = next.maxHoldMinutes ?? current.maxHoldMinutes;
     if (hold > call) throw voiceSettingInvalid('maxHoldMinutes');
     const changed = FIELD_KEYS.filter((k) => k in next);
-    if (changed.length > 0 && this.userSettingsStore) await this.userSettingsStore.patchSettings(userId, { voice: next } as never);
+    // Changed here, Record call audio is also what the next new chat starts with (#1626): the last choice wins, wherever it was made.
+    const chat = next.recordCalls !== undefined && next.recordCalls !== current.recordCalls ? { chat: { remembered: { recordCalls: next.recordCalls } } } : {};
+    if (changed.length > 0 && this.userSettingsStore) await this.userSettingsStore.patchSettings(userId, { voice: next, ...chat } as never);
     await this.audit(userId, VOICE_USER_SETTINGS_AUDIT, 'user_settings', userId, changed);
     return this.userView(userId);
   }

@@ -36,12 +36,22 @@ The composer is one pill at every width: **+**, the message field and **Send**. 
   - **Camera** and **Photos** (phone only), then **Files** (**Attach a file** from a tablet up): each adds files to the message.
   - **Agent policy** and **Machine**, each with its current value on the right ("Balanced", "Any").
   - **All chat settings**: sites, purchases, saved logins, accounts.
-- **The dot on +.** A small dot on **+** means the next run will not run as a new chat would: a policy or a machine was chosen, or one of the chat's settings differs from a new chat's (a site list, no question before a purchase, video recording, saved cards). The menu marks which row: the value is tinted with the same dot, and **All chat settings** gets a dot of its own. Nothing else about the settings is drawn in the composer. Attached files never light the dot.
+- **The dot on +.** A small dot on **+** means the next run does not use the defaults: a policy or a machine is chosen (now, or remembered from your last chat), or one of the chat's settings is not the default (a site list, no question before a purchase, video recording, saved cards). The menu marks which row: the value is tinted with the same dot, and **All chat settings** gets a dot of its own. Nothing else about the settings is drawn in the composer. Attached files never light the dot.
 - **Back to defaults** appears at the end of the menu when the policy or the machine is not the default, and puts both back in one change.
 - **Attached files** sit in a tray inside the pill, above the text, in one row that scrolls sideways: a picture as a small thumbnail, another file as a chip with its name and size. Each has a remove button (or cancels its upload while it goes up). Send waits while a file is still going up.
 - **On a new chat** the examples sit as a row of cards just above the composer until you type or attach something; a card puts its whole prompt in the field.
 
-Choosing a policy or a machine on an open chat saves it at once (`PATCH /api/chats/:id`). On a new chat the choice is kept on the page and sent with the request that creates the chat; a value put back to its default is not sent.
+Choosing a policy or a machine on an open chat saves it at once (`PATCH /api/chats/:id`). On a new chat the choice is kept on the page and sent with the request that creates the chat; only what you changed from the starting values is sent.
+
+## A new chat remembers your last choices (#1626)
+
+A new chat starts with what you last chose in a chat: **Record a video**, **Record call audio**, the **machine** (and its fallback), the **browser profile** and the **agent policy**. There is no switch for it. Only what you change is remembered: saving an old chat's settings does not bring back that chat's other values, and existing chats never change.
+
+- **Never remembered:** allowed sites, the question before a purchase, and saved cards. They are the safety limits of one job, so every chat starts with them at their defaults.
+- **Record call audio:** the last choice wins. Changing it on the Phone card also sets what your next chat starts with; a choice in a chat does not change the Phone card, which tasks and API runs follow.
+- **Back to defaults** is a choice too: the next chat starts with the default policy and any machine.
+- A policy or machine that no longer exists is ignored.
+- Kept on the server in your user settings (`chat.remembered`), so it is the same on every device. On `POST /api/chats`, a value in the request wins, and becomes the last choice.
 
 ## The thread
 
