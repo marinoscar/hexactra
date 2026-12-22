@@ -118,7 +118,7 @@ describe('phone_call: each outcome from the port', () => {
     const why = 'The phone network refused the call (SIP 403): the phone provider refused the call.';
     const run = fakeVoiceRun({ port: fakeVoicePort([{ outcome: 'failed', durationS: 0, failure: why }]) });
     const text = await call(run);
-    expect(text.split('\n').slice(0, 2)).toEqual(['The call to (•••) •••-0199 failed: it did not connect.', `Why: ${why}`]);
+    expect(text.split('\n').slice(0, 3)).toEqual(['The call to (•••) •••-0199 failed: it did not connect.', `Why: ${why}`, 'Do not call this number again in this run: it would fail the same way. Tell the owner why.']);
     expect(steps(run)[0]).toMatchObject({ ok: false, summary: `called (•••) •••-0199: failed (0 s). ${why}` });
     const ok = fakeVoiceRun({ port: fakeVoicePort([{ outcome: 'completed', durationS: 3, failure: 'ignored' }]) });
     expect(await call(ok)).not.toContain('Why:');

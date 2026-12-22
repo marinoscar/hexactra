@@ -433,7 +433,8 @@ reason is one of these (#1595):
 | LiveKit refused to create the call | LiveKit refused the room | Check the LiveKit URL, API key and secret (Test LiveKit) |
 | The voice worker could not join LiveKit | The worker could not connect to the room | Check the LiveKit URL, and that the server reaches LiveKit |
 | The voice model session did not start | OpenAI's live session did not open | Check the OpenAI key and the voice model (Test OpenAI) |
-| The phone network refused the call (SIP *n*) | Telnyx answered the dial with an error | 401/407: the SIP connection wants a login; set it to accept LiveKit by IP. 403: allow LiveKit's addresses, give the connection an outbound voice profile, assign the caller number to it. 404/484: check the number. 503: try later |
+| The phone network refused the call (SIP *n*) | Telnyx answered the dial with an error | 401/407: the SIP connection wants a login; set it to accept LiveKit by IP. 403: a Telnyx **trial** account calls only its own verified number, so upgrade the account to call anyone else; otherwise allow LiveKit's addresses, give the connection an outbound voice profile, assign the caller number to it. 404/484: check the number. 503: try later |
+| The phone network refused the call, with no SIP status | The line ended within seconds, before a phone could ring, and LiveKit gave no status (#1620) | As 403. The call's record in Telnyx's portal shows the reason |
 
 ### What a call or a page may answer
 

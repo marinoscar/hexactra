@@ -10,7 +10,7 @@ export const isSipStatus = (v: unknown): v is number => typeof v === 'number' &&
 /** What a SIP status means for an outgoing call, in words; the common ones only. */
 const SIP: Readonly<Record<number, string>> = {
   401: 'the phone provider refused the SIP login (check the SIP user name and password on the Voice page match the Telnyx SIP connection\'s Outbound Calls Authentication)',
-  403: 'the phone provider refused the call (check the SIP connection allows LiveKit\'s addresses, has an outbound voice profile and owns the caller number)',
+  403: 'the phone provider refused the call (a Telnyx trial account calls only its own verified number: upgrade it to call others; also check the SIP connection has an outbound voice profile that allows this country and owns the caller number)',
   404: 'the phone provider does not know the number or the SIP address',
   407: 'the phone provider refused the SIP login (check the SIP user name and password on the Voice page match the Telnyx SIP connection\'s Outbound Calls Authentication)',
   408: 'the phone provider did not put the call through in time (check the SIP user name and password on the Voice page and the connection\'s outbound voice profile)',
@@ -35,7 +35,7 @@ export function callFailureText(failure: CallFailure | undefined, sipStatus?: nu
       return 'Not placed: no LiveKit project is set on the Voice page.';
     case 'sip_refused': {
       const why = sipStatus !== undefined ? SIP[sipStatus] : undefined;
-      return `The phone network refused the call${sipStatus !== undefined ? ` (SIP ${sipStatus})` : ''}: ${why ?? 'the phone provider returned an error'}.`;
+      return `The phone network refused the call${sipStatus !== undefined ? ` (SIP ${sipStatus})` : ''}: ${why ?? (sipStatus !== undefined ? 'the phone provider returned an error' : 'it ended before the phone could ring. If other numbers work, the phone provider\'s account may not allow this one (a Telnyx trial account calls only its own verified number)')}.`;
     }
     default:
       return null;
