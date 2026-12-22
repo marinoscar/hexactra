@@ -72,7 +72,7 @@ export function ChatSettingsDialog({ open, chat, onClose, onSave }: ChatSettings
       <DialogContent>
         <Stack spacing={2.5} sx={{ pt: 1 }}>
           <Typography variant="body2" color="text.secondary">
-            These apply to the next browser run this chat starts.
+            These apply to the next browser run this chat starts. Your next new chat starts with the same machine, profile, policy and recording choices; sites, purchases and cards start fresh.
           </Typography>
           {error && <Alert severity="error">{error}</Alert>}
           <MachinePicker hosts={hosts} hostId={values.hostId} hostFallback={values.hostFallback} disabled={busy} onChange={(change) => setValues((v) => ({ ...v, ...change }))} />

@@ -65002,6 +65002,56 @@
               "useSavedTasks": {
                 "type": "boolean",
                 "description": "Let the chat use one of your saved tasks when it does what you ask. On by default."
+              },
+              "remembered": {
+                "description": "What a new chat starts with: the settings you last chose in a chat. A value left out is the default.",
+                "type": "object",
+                "properties": {
+                  "recordVideo": {
+                    "type": "boolean",
+                    "description": "Record a video of the runs."
+                  },
+                  "recordCalls": {
+                    "type": "boolean",
+                    "description": "Record call audio."
+                  },
+                  "profile": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "description": "The browser profile."
+                  },
+                  "hostId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The machine; `null` lets the console choose."
+                  },
+                  "hostFallback": {
+                    "type": "boolean",
+                    "description": "Whether another machine may be used when that one is offline."
+                  },
+                  "policyId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "An agent policy's id: a UUID for the user's own policy, or `builtin:<key>` for a built-in one."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The agent policy; `null` follows the default policy."
+                  }
+                }
               }
             },
             "required": [
@@ -65763,6 +65813,56 @@
               "useSavedTasks": {
                 "type": "boolean",
                 "description": "Let the chat use one of your saved tasks when it does what you ask. On by default."
+              },
+              "remembered": {
+                "description": "What a new chat starts with: the settings you last chose in a chat. A value left out is the default.",
+                "type": "object",
+                "properties": {
+                  "recordVideo": {
+                    "type": "boolean",
+                    "description": "Record a video of the runs."
+                  },
+                  "recordCalls": {
+                    "type": "boolean",
+                    "description": "Record call audio."
+                  },
+                  "profile": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "description": "The browser profile."
+                  },
+                  "hostId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The machine; `null` lets the console choose."
+                  },
+                  "hostFallback": {
+                    "type": "boolean",
+                    "description": "Whether another machine may be used when that one is offline."
+                  },
+                  "policyId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "An agent policy's id: a UUID for the user's own policy, or `builtin:<key>` for a built-in one."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The agent policy; `null` follows the default policy."
+                  }
+                }
               }
             },
             "required": [
@@ -66583,6 +66683,56 @@
                   "useSavedTasks": {
                     "type": "boolean",
                     "description": "Let the chat use one of your saved tasks when it does what you ask. On by default."
+                  },
+                  "remembered": {
+                    "description": "What a new chat starts with: the settings you last chose in a chat. A value left out is the default.",
+                    "type": "object",
+                    "properties": {
+                      "recordVideo": {
+                        "type": "boolean",
+                        "description": "Record a video of the runs."
+                      },
+                      "recordCalls": {
+                        "type": "boolean",
+                        "description": "Record call audio."
+                      },
+                      "profile": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32,
+                        "description": "The browser profile."
+                      },
+                      "hostId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The machine; `null` lets the console choose."
+                      },
+                      "hostFallback": {
+                        "type": "boolean",
+                        "description": "Whether another machine may be used when that one is offline."
+                      },
+                      "policyId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 64,
+                            "description": "An agent policy's id: a UUID for the user's own policy, or `builtin:<key>` for a built-in one."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The agent policy; `null` follows the default policy."
+                      }
+                    }
                   }
                 }
               },
@@ -74253,6 +74403,56 @@
                   "useSavedTasks": {
                     "type": "boolean",
                     "description": "Let the chat use one of your saved tasks when it does what you ask. On by default."
+                  },
+                  "remembered": {
+                    "description": "What a new chat starts with: the settings you last chose in a chat. A value left out is the default.",
+                    "type": "object",
+                    "properties": {
+                      "recordVideo": {
+                        "type": "boolean",
+                        "description": "Record a video of the runs."
+                      },
+                      "recordCalls": {
+                        "type": "boolean",
+                        "description": "Record call audio."
+                      },
+                      "profile": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32,
+                        "description": "The browser profile."
+                      },
+                      "hostId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The machine; `null` lets the console choose."
+                      },
+                      "hostFallback": {
+                        "type": "boolean",
+                        "description": "Whether another machine may be used when that one is offline."
+                      },
+                      "policyId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 64,
+                            "description": "An agent policy's id: a UUID for the user's own policy, or `builtin:<key>` for a built-in one."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The agent policy; `null` follows the default policy."
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -131939,11 +132139,11 @@
           },
           "recordVideo": {
             "type": "boolean",
-            "description": "Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it."
+            "description": "Record a video of the chat's runs (epic #755). A new chat starts from what the owner last chose (off at first). The video is not masked: anything on the page or typed into it is visible; only the owner can watch it."
           },
           "recordCalls": {
             "type": "boolean",
-            "description": "Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."
+            "description": "Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from what the owner last chose in a chat, else their Phone settings (off by default)."
           },
           "connectionsMode": {
             "type": "string",
@@ -132410,11 +132610,11 @@
           },
           "recordVideo": {
             "type": "boolean",
-            "description": "Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it."
+            "description": "Record a video of the chat's runs (epic #755). A new chat starts from what the owner last chose (off at first). The video is not masked: anything on the page or typed into it is visible; only the owner can watch it."
           },
           "recordCalls": {
             "type": "boolean",
-            "description": "Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default)."
+            "description": "Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from what the owner last chose in a chat, else their Phone settings (off by default)."
           },
           "connectionsMode": {
             "type": "string",

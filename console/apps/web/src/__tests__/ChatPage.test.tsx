@@ -379,6 +379,27 @@ describe('the composer options (#713, #1603)', () => {
     await waitFor(() => expect(sent(host, 'POST', '/chats')[0]?.body).toEqual({}));
   });
 
+  it('a new chat starts with the machine and policy last chosen; only a change is sent, "Back to defaults" included (#1626)', async () => {
+    const host = mount({ entry: '/chat/new', responses: { 'GET /fleet/hosts': HOSTS, 'GET /user-settings': { chat: { remembered: { hostId: HOST_ID, policyId: 'builtin:economy', recordVideo: true } } } } });
+    expect(await screen.findByTestId('chat-options-dot')).toBeInTheDocument();
+    const options = await openOptions();
+    expect(within(options).getByRole('menuitem', { name: /^Machine\s*home-pc, not the default/ })).toBeInTheDocument();
+    expect(within(options).getByRole('menuitem', { name: /^Agent policy\s*Economy, not the default/ })).toBeInTheDocument();
+    fireEvent.click(within(options).getByRole('menuitem', { name: 'Back to defaults' }));
+    await waitFor(() => expect(screen.queryByTestId('chat-options-dot')).not.toBeInTheDocument());
+    type('Find a stroller');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sent(host, 'POST', '/chats')[0]?.body).toEqual({ hostId: null, policyId: null }));
+  });
+
+  it('a new chat sent as it starts sends nothing of the remembered choice: the server applies it (#1626)', async () => {
+    const host = mount({ entry: '/chat/new', responses: { 'GET /fleet/hosts': HOSTS, 'GET /user-settings': { chat: { remembered: { hostId: HOST_ID } } } } });
+    expect(await screen.findByTestId('chat-options-dot')).toBeInTheDocument();
+    type('Find a stroller');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sent(host, 'POST', '/chats')[0]?.body).toEqual({}));
+  });
+
   it('a setting of "All chat settings" that is not a new chat\'s lights the dot and marks that row, with no "Back to defaults"', async () => {
     mount({ responses: { [`GET /chats/${CHAT_ID}`]: detail({ recordVideo: true }) } });
     await within(thread()).findByText('Which showing?');

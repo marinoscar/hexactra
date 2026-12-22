@@ -197,30 +197,32 @@ describe('a turn', () => {
     const on = await chatWith(alice, 'Find a stroller', { recordVideo: true });
     await engine(scriptedAi([[['start_run', { goal: 'Find a travel stroller.' }]]]).ai).run(on, alice.userId, null);
     expect((await runsOf(on)).map((r) => r.recordVideo)).toEqual([true]);
-    const off = await chatWith(alice, 'Find a stroller');
+    // Off is said here: a new chat starts with what its owner last chose (#1626).
+    const off = await chatWith(alice, 'Find a stroller', { recordVideo: false });
     await engine(scriptedAi([[['start_run', { goal: 'Find a travel stroller.' }]]]).ai).run(off, alice.userId, null);
     expect((await runsOf(off)).map((r) => r.recordVideo)).toEqual([false]);
     // The switch is a chat setting: shown, and changed with PATCH.
     expect((await chats.update(alice.userId, off, { recordVideo: true })).recordVideo).toBe(true);
   });
 
-  it("records the calls of a chat with Record call audio on; a new chat and a run without a value start from the owner's Phone settings (#1599)", async () => {
+  it("records the calls of a chat with Record call audio on; a run without a value, and a new chat of an owner who never chose in one, start from the owner's Phone settings (#1599)", async () => {
     const alice = await login('record-calls');
     const on = await chatWith(alice, 'Call the store', { recordCalls: true });
     await engine(scriptedAi([[['start_run', { goal: 'Call the store.' }]]]).ai).run(on, alice.userId, null);
     expect((await runsOf(on)).map((r) => r.recordCalls)).toEqual([true]);
-    const off = await chatWith(alice, 'Call the store');
+    const off = await chatWith(alice, 'Call the store', { recordCalls: false });
     expect((await chats.get(alice.userId, off)).recordCalls).toBe(false);
     await engine(scriptedAi([[['start_run', { goal: 'Call the store.' }]]]).ai).run(off, alice.userId, null);
     expect((await runsOf(off)).map((r) => r.recordCalls)).toEqual([false]);
     expect((await chats.update(alice.userId, off, { recordCalls: true })).recordCalls).toBe(true);
-    // The owner switched Record call audio on in their Phone settings: a new chat starts with it, and so does a run started
-    // without a value (MCP's run_goal sends none); a value in the request still wins.
+    // The owner switched Record call audio on in their Phone settings: a new chat starts with it (until they choose in a chat, #1626), and so
+    // does a run started without a value (MCP's run_goal sends none); a value in the request still wins.
     const voice = app.get(RecordCallsDefault, { strict: false });
     const spy = jest.spyOn(voice, 'of').mockResolvedValue(true);
     try {
-      expect((await chats.create(alice.userId, {})).recordCalls).toBe(true);
-      expect((await chats.create(alice.userId, { recordCalls: false })).recordCalls).toBe(false);
+      const fresh = await login('record-calls-fresh');
+      expect((await chats.create(fresh.userId, {})).recordCalls).toBe(true);
+      expect((await chats.create(fresh.userId, { recordCalls: false })).recordCalls).toBe(false);
       const plain = await post<{ id: string }>(alice, '/runs', { goal: 'Call the store and ask about my order.' });
       expect(plain.statusCode).toBe(201);
       const explicit = await post<{ id: string }>(alice, '/runs', { goal: 'Call the store and ask about my order.', recordCalls: false });

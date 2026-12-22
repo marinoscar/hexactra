@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A new chat remembers what you last chose** (#1626, console 1.276.0): Record a video, Record call audio, the machine, the browser profile and the agent policy. Allowed sites, the question before a purchase and saved cards still start at their defaults in every chat. For Record call audio the last choice wins, whether in a chat or on the Phone card.
 - **"Call Ana, she is in my contacts" works** (#1616, console 1.273.0). The agent had no way to read the owner's contacts, so it opened the browser to look for the person and for a way to call.
   - **Contacts is a new read-only switch** (`contacts_read`) on a Google or Microsoft account, with the tool `contacts_search`. Switching it on asks the provider for one more permission. **For Google, enable the People API in your Google Cloud project once**, and add the `contacts.readonly` scope on the consent screen's Data access page.
   - **A contact you name is called without a question** (owner decision). The server reads the number from your contacts itself and dials it only when your own words name that person; several matches ask you which one; a contact you did not name is refused.

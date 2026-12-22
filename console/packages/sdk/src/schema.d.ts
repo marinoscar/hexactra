@@ -13527,6 +13527,21 @@ export interface components {
             chat?: {
                 /** @description Let the chat use one of your saved tasks when it does what you ask. On by default. */
                 useSavedTasks: boolean;
+                /** @description What a new chat starts with: the settings you last chose in a chat. A value left out is the default. */
+                remembered?: {
+                    /** @description Record a video of the runs. */
+                    recordVideo?: boolean;
+                    /** @description Record call audio. */
+                    recordCalls?: boolean;
+                    /** @description The browser profile. */
+                    profile?: string;
+                    /** @description The machine; `null` lets the console choose. */
+                    hostId?: string | null;
+                    /** @description Whether another machine may be used when that one is offline. */
+                    hostFallback?: boolean;
+                    /** @description The agent policy; `null` follows the default policy. */
+                    policyId?: string | null;
+                };
             };
             aiHelpers?: {
                 /** @description The model that writes short titles for runs and chats. Null uses your default model. */
@@ -13727,6 +13742,21 @@ export interface components {
             chat?: {
                 /** @description Let the chat use one of your saved tasks when it does what you ask. On by default. */
                 useSavedTasks: boolean;
+                /** @description What a new chat starts with: the settings you last chose in a chat. A value left out is the default. */
+                remembered?: {
+                    /** @description Record a video of the runs. */
+                    recordVideo?: boolean;
+                    /** @description Record call audio. */
+                    recordCalls?: boolean;
+                    /** @description The browser profile. */
+                    profile?: string;
+                    /** @description The machine; `null` lets the console choose. */
+                    hostId?: string | null;
+                    /** @description Whether another machine may be used when that one is offline. */
+                    hostFallback?: boolean;
+                    /** @description The agent policy; `null` follows the default policy. */
+                    policyId?: string | null;
+                };
             };
             aiHelpers?: {
                 /** @description The model that writes short titles for runs and chats. Null uses your default model. */
@@ -13928,6 +13958,21 @@ export interface components {
             chat?: {
                 /** @description Let the chat use one of your saved tasks when it does what you ask. On by default. */
                 useSavedTasks?: boolean;
+                /** @description What a new chat starts with: the settings you last chose in a chat. A value left out is the default. */
+                remembered?: {
+                    /** @description Record a video of the runs. */
+                    recordVideo?: boolean;
+                    /** @description Record call audio. */
+                    recordCalls?: boolean;
+                    /** @description The browser profile. */
+                    profile?: string;
+                    /** @description The machine; `null` lets the console choose. */
+                    hostId?: string | null;
+                    /** @description Whether another machine may be used when that one is offline. */
+                    hostFallback?: boolean;
+                    /** @description The agent policy; `null` follows the default policy. */
+                    policyId?: string | null;
+                };
             } | null;
             aiHelpers?: {
                 /** @description The model that writes short titles for runs and chats. Null uses your default model. */
@@ -15623,6 +15668,21 @@ export interface components {
                 chat?: {
                     /** @description Let the chat use one of your saved tasks when it does what you ask. On by default. */
                     useSavedTasks: boolean;
+                    /** @description What a new chat starts with: the settings you last chose in a chat. A value left out is the default. */
+                    remembered?: {
+                        /** @description Record a video of the runs. */
+                        recordVideo?: boolean;
+                        /** @description Record call audio. */
+                        recordCalls?: boolean;
+                        /** @description The browser profile. */
+                        profile?: string;
+                        /** @description The machine; `null` lets the console choose. */
+                        hostId?: string | null;
+                        /** @description Whether another machine may be used when that one is offline. */
+                        hostFallback?: boolean;
+                        /** @description The agent policy; `null` follows the default policy. */
+                        policyId?: string | null;
+                    };
                 };
                 aiHelpers?: {
                     /** @description The model that writes short titles for runs and chats. Null uses your default model. */
@@ -29412,9 +29472,9 @@ export interface components {
             useSavedIdentity?: boolean;
             /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: the agent never sees a card value. Off by default. */
             useSavedCards?: boolean;
-            /** @description Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
+            /** @description Record a video of the chat's runs (epic #755). A new chat starts from what the owner last chose (off at first). The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
             recordVideo?: boolean;
-            /** @description Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default). */
+            /** @description Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from what the owner last chose in a chat, else their Phone settings (off by default). */
             recordCalls?: boolean;
             /**
              * @deprecated
@@ -29585,9 +29645,9 @@ export interface components {
             useSavedIdentity?: boolean;
             /** @description Let the chat's runs pay with a saved card (E37.7) under the owner's per-merchant approval and amount limit: the agent never sees a card value. Off by default. */
             useSavedCards?: boolean;
-            /** @description Record a video of the chat's runs (epic #755). Off by default. The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
+            /** @description Record a video of the chat's runs (epic #755). A new chat starts from what the owner last chose (off at first). The video is not masked: anything on the page or typed into it is visible; only the owner can watch it. */
             recordVideo?: boolean;
-            /** @description Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from the owner's Phone settings (off by default). */
+            /** @description Record the audio of the chat's phone calls (#1599); only the owner can play it. A new chat starts from what the owner last chose in a chat, else their Phone settings (off by default). */
             recordCalls?: boolean;
             /**
              * @deprecated

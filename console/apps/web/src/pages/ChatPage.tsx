@@ -20,7 +20,8 @@ import { FileDropZone } from '../files/FileUploads';
 import { AttachmentTray } from '../files/AttachmentTray';
 import { useGivenFiles } from '../files/givenFiles';
 import { BrandMark } from '../components/BrandLogo';
-import { ChatOptions, DEFAULT_CHOICE, type ChatRunChoice } from '../components/ChatOptions';
+import { ChatOptions, type ChatRunChoice } from '../components/ChatOptions';
+import { useRememberedChoice } from '../components/useRememberedChoice';
 import { useInboxCount } from '../components/InboxCountProvider';
 import { firstName, greeting } from '../components/home/homeText';
 import { ChatRequestCard, RequestSettled, settledText, type RequestResult } from '../components/ChatRequest';
@@ -113,6 +114,8 @@ export function ChatPage() {
   const [settings, setSettings] = useState(false);
   /** A new chat's policy and machine (#713), chosen in the composer before the chat exists: sent with `POST /chats`. Only what was chosen. */
   const [pending, setPending] = useState<Partial<ChatRunChoice>>({});
+  /** What a new chat starts with (#1626); `pending` holds only what the owner changed from it. */
+  const start = useRememberedChoice(chatId === null);
   const location = useLocation();
   const inbox = useInboxCount();
   const name = firstName(useOptionalAuth()?.user?.displayName);
@@ -372,14 +375,14 @@ export function ChatPage() {
     else void remove(target);
   };
   // ---- The composer's options (#713): the policy and the machine, and the way to every setting. ----
-  const choice: ChatRunChoice = chat && chatId !== null ? { policyId: chat.policyId, hostId: chat.hostId, hostFallback: chat.hostFallback } : { policyId: pending.policyId ?? null, hostId: pending.hostId ?? null, hostFallback: pending.hostFallback ?? true };
+  const choice: ChatRunChoice = chat && chatId !== null ? { policyId: chat.policyId, hostId: chat.hostId, hostFallback: chat.hostFallback } : { ...start, ...pending };
   const changeChoice = async (change: Partial<ChatRunChoice>) => {
     if (chatId === null || !chat) {
-      // Not saved anywhere yet: it goes with the request that creates the chat. A value back at its default is dropped, so only what
-      // the owner chose is sent ("Back to defaults" leaves nothing to send).
+      // Not saved anywhere yet: it goes with the request that creates the chat. A value back at what a
+      // new chat starts with is dropped, so only what the owner changed is sent.
       setPending((p) => {
         const next: Partial<ChatRunChoice> = { ...p, ...change };
-        for (const key of Object.keys(next) as (keyof ChatRunChoice)[]) if (next[key] === DEFAULT_CHOICE[key]) delete next[key];
+        for (const key of Object.keys(next) as (keyof ChatRunChoice)[]) if (next[key] === start[key]) delete next[key];
         return next;
       });
       return;

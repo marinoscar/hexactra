@@ -9,6 +9,7 @@ import { RunDeleteService } from '../tasks/run-delete.service';
 import { LIVE_RUN_STATUSES } from '../tasks/runs.schemas';
 import { withRequestOutcomes } from '../questions/chat-request-record';
 import { ChatFiles, withMessageFiles, type ChatMessageFileView } from './chat-files';
+import { ChatRemembered } from './chat-remembered';
 import type { GivenFile } from '../agent-files/given-files';
 import './chat.errors';
 import { CHAT_MESSAGES_MAX, CHAT_TITLE_MAX, type CreateChatDto, type ListChatsDto, type UpdateChatDto } from './chat.schemas';
@@ -134,6 +135,8 @@ export class ChatService {
     @Optional() private readonly files?: ChatFiles,
     /** The owner's Record call audio default (#1599). Absent (no voice module): off. */
     @Optional() private readonly recordDefault?: RecordCallsDefault,
+    /** The settings the owner last chose, which a new chat starts with (#1626). */
+    @Optional() private readonly remembered?: ChatRemembered,
   ) {}
 
   private db(userId: string) {
@@ -195,24 +198,33 @@ export class ChatService {
 
   async create(userId: string, input: CreateChatDto): Promise<ChatView> {
     await this.policies?.assertAssignable(userId, input.policyId);
+    // The request's own value wins, then what the owner last chose (#1626), then the default.
+    const last = (await this.remembered?.of(userId)) ?? {};
+    const chosen = { profile: input.profile, hostId: input.hostId, hostFallback: input.hostFallback, policyId: input.policyId, recordVideo: input.recordVideo, recordCalls: input.recordCalls };
+    const profile = input.profile ?? last.profile;
+    const hostId = input.hostId !== undefined ? input.hostId : last.hostId;
+    const hostFallback = input.hostFallback ?? last.hostFallback;
+    const policyId = input.policyId !== undefined ? input.policyId : last.policyId;
+    const recordVideo = input.recordVideo ?? last.recordVideo;
     // E50.17: the deprecated `connections` field is accepted and ignored; the chat may use everything the owner switched on.
     const c = await this.db(userId).conversation.create({
       data: {
         userId,
         title: input.title ?? '',
-        ...(input.profile !== undefined ? { profile: input.profile } : {}),
-        ...(input.hostId !== undefined ? { hostId: input.hostId } : {}),
-        ...(input.hostFallback !== undefined ? { hostFallback: input.hostFallback } : {}),
-        ...(input.policyId !== undefined ? { policyRef: input.policyId } : {}),
+        ...(profile !== undefined ? { profile } : {}),
+        ...(hostId !== undefined ? { hostId } : {}),
+        ...(hostFallback !== undefined ? { hostFallback } : {}),
+        ...(policyId !== undefined ? { policyRef: policyId } : {}),
         ...(input.allowedDomains !== undefined ? { allowedDomains: input.allowedDomains } : {}),
         ...(input.confirmRiskyActions !== undefined ? { confirmRiskyActions: input.confirmRiskyActions } : {}),
         // E58.10: `useSavedLogins` and `useSavedIdentity` are deprecated, accepted and ignored (always on; the columns default to true).
         ...(input.useSavedCards !== undefined ? { useSavedCards: input.useSavedCards } : {}),
-        ...(input.recordVideo !== undefined ? { recordVideo: input.recordVideo } : {}),
-        // The request's value, else the owner's Phone settings default (#1599).
-        recordCalls: input.recordCalls ?? (await this.recordDefault?.of(userId)) ?? false,
+        ...(recordVideo !== undefined ? { recordVideo } : {}),
+        // Without a choice in a chat: the owner's Phone settings default (#1599).
+        recordCalls: input.recordCalls ?? last.recordCalls ?? (await this.recordDefault?.of(userId)) ?? false,
       },
     });
+    await this.remembered?.remember(userId, chosen, last);
     return this.withConnections(c);
   }
 
@@ -232,9 +244,12 @@ export class ChatService {
     // E58.10: the deprecated `useSavedLogins` and `useSavedIdentity` are accepted and ignored.
     const { policyId, connections: _connections, connectionsMode: _mode, useSavedLogins: _logins, useSavedIdentity: _identity, ...fields } = patch;
     await this.policies?.assertAssignable(userId, policyId);
+    const before = await this.owned(userId, id);
     const data: Prisma.ConversationUpdateManyMutationInput = { ...fields, ...(policyId !== undefined ? { policyRef: policyId } : {}) };
     const { count } = await this.db(userId).conversation.updateMany({ where: { id }, data });
     if (count === 0) throw notFound();
+    // What the owner changed here is what the next new chat starts with (#1626). A task builder's conversation is not a chat.
+    if (before.mode === 'chat') await this.remembered?.remember(userId, { ...patch }, { ...before, policyId: before.policyRef });
     return this.withConnections(await this.owned(userId, id));
   }
 
