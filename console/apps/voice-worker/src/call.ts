@@ -25,9 +25,9 @@
 // value by label; the value comes back over `/secret`, is sent as tones and wiped. It never enters the model's context (the tool's
 // answer is a fixed text), an event (every turn is scrubbed of it as well) or a log line.
 //
-// Recording (E64.19, #1522): only when the brief's `record` is true and the console gave a recording handle. It starts when
-// the call is answered and is not announced (the owner's decision, #1624). It stops at the transfer point of a Join and at the end. A recorder error never changes the
-// call (`recording.ts`).
+// Recording (E64.19, #1522): only when the brief's `record` is true and the console gave a recording handle. It starts when the call is
+// answered and is not announced (the owner's decision, #1624). It stops at the transfer point of a Join and at the end. A recorder
+// error never changes the call (`recording.ts`).
 import { randomUUID } from 'node:crypto';
 
 import { ConsoleLink, type ConsoleLinkOptions, type Transport } from './console-link';
@@ -128,7 +128,6 @@ export class CallSession {
   private endedPromise: Promise<void>;
   private resolveEnded!: () => void;
   private recorder: CallRecorder | null = null;
-  /** While the recording line is said, the media's own echo of it is not a turn (the core sent the fixed text). */
   private recordingDone: Promise<void> = Promise.resolve();
   /** The outcome of the model's `end_call`, while its goodbye is still being heard (#1622). */
   private saidEnd: CallOutcome | null = null;
