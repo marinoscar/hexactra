@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The start of a call sounds natural** (#1628, console 1.276.3). The agent answered the first sound on the line with a long introduction, and went on to small talk when the other person said "hello" again.
+  - **The other person speaks first.** The agent waits until their greeting has ended and the line has been quiet for 0.7 seconds. When nobody speaks for 3 seconds after the answer, it introduces itself.
+  - **The introduction is one short sentence**, then the agent waits for an answer.
+  - **A second "hello" means it was not heard:** the agent repeats its introduction, slowly, before anything else.
 - **A recorded call is recorded from the start, without an announcement** (#1624, console 1.275.2). The worker first said that the call is recorded and waited for the agent's whole opening to end; after 15 seconds it gave up, and nothing was recorded. Recording now starts when the call is answered and the agent does not announce it. Asked whether the call is recorded, it says yes. Some states require every party's consent: see the legal notes in `docs/phone-calls.md`.
 - **The agent's voice does not break up on a call** (#1622, console 1.273.6). The live voice arrives in real time and was played with nothing held in reserve, so every late piece was a hole in a word.
   - The worker now holds a quarter of a second before the agent starts to speak, and a little more if the voice still runs dry.

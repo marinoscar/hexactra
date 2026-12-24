@@ -28,6 +28,11 @@
 // Recording (E64.19, #1522): only when the brief's `record` is true and the console gave a recording handle. It starts when the call is
 // answered and is not announced (the owner's decision, #1624). It stops at the transfer point of a Join and at the end. A recorder
 // error never changes the call (`recording.ts`).
+//
+// The start of a call (#1628): the other party speaks first. From the answer the agent's replies are held (heard, not dropped) until
+// their first stretch of speech has ended and the line stayed quiet for a moment; speech that goes on (a recorded greeting, a menu)
+// or a first transcript releases the hold too. When nobody speaks, the worker asks the model for its introduction once. Timing only:
+// no rule, limit or tool changes.
 import { randomUUID } from 'node:crypto';
 
 import { ConsoleLink, type ConsoleLinkOptions, type Transport } from './console-link';
@@ -55,7 +60,7 @@ import {
 import { maskKeypadRuns } from './digits';
 import { soundsLikeGoodbye, soundsLikeHold, soundsLikeMenu, soundsLikeVoicemail, spokenLanguage } from './detect';
 import { assembleInstructions } from './instructions';
-import { CLOSING_LINES, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
+import { CLOSING_LINES, OPENING_REPLY, transferLine, VOICEMAIL_REPLY, type ClosingLine } from './lines';
 import type { Logger } from './log';
 import { DialError, type ListenGrant, type MediaAdapter, type MediaCall, type MediaClose, type MediaEvents } from './media';
 import { CallRecorder, fetchRecordingTransport, type RecorderOptions, type RecordingTransport } from './recording';
@@ -74,6 +79,12 @@ export interface CallTimings {
   goodbyeSilenceMs: number;
   /** After `end_call`, how long the agent may finish its goodbye before the worker hangs up (#1622). */
   goodbyeMaxMs: number;
+  /** The start of a call (#1628): how long the line stays quiet after the other party's greeting before the agent may reply. */
+  openingSettleMs: number;
+  /** Nobody spoke for this long after the answer: the agent introduces itself. */
+  openingSilenceMs: number;
+  /** The other party has been speaking for this long (a recorded greeting, a menu): the hold ends. */
+  openingMaxMs: number;
   link: Partial<ConsoleLinkOptions>;
   recorder?: Partial<RecorderOptions>;
 }
@@ -81,7 +92,7 @@ export interface CallTimings {
 /** How long the start of a recording may take: the other party's audio can reach the room a moment after the answer (#1624). */
 const RECORDING_START_MS = 10_000;
 
-export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, goodbyeSilenceMs: 6_000, goodbyeMaxMs: 6_000, link: {} };
+export const DEFAULT_TIMINGS: CallTimings = { minuteMs: 60_000, ringTimeoutMs: 60_000, secretTimeoutMs: 30_000, sayTimeoutMs: 15_000, transferTimeoutMs: 30_000, goodbyeSilenceMs: 6_000, goodbyeMaxMs: 6_000, openingSettleMs: 700, openingSilenceMs: 3_000, openingMaxMs: 6_000, link: {} };
 
 /** The fact a transfer the owner did not answer leaves in the result (E64.12): the owner calls back. */
 export const FOLLOW_UP_REPORT = { key: 'follow_up', value: 'owner to call back' } as const;
@@ -131,6 +142,9 @@ export class CallSession {
   private recordingDone: Promise<void> = Promise.resolve();
   /** The outcome of the model's `end_call`, while its goodbye is still being heard (#1622). */
   private saidEnd: CallOutcome | null = null;
+  /** The start of the call (#1628): the agent's replies are held until the other party's greeting has ended. */
+  private opening = false;
+  private openingHeard = false;
 
   constructor(
     private readonly req: StartCallRequest,
@@ -216,6 +230,8 @@ export class CallSession {
       return;
     }
     this.media = media;
+    // Answered before the dial call returned: the hold of the start of the call is set now.
+    if (this.opening) media.holdReplies(true);
     this.logger.log('info', 'dial_started', {});
     // A hang-up or an end that arrived while dialling.
     if (this.ended) await this.safe(() => media.hangUp());
@@ -225,6 +241,7 @@ export class CallSession {
     return {
       ringing: () => this.setStatus('ringing'),
       answered: () => void this.onAnswered(),
+      speaking: (on) => this.onSpeaking(on),
       menu: () => this.setStatus('menu'),
       turn: (speaker, text) => this.onTurn(speaker, text),
       voicemail: () => void this.onVoicemail(),
@@ -275,10 +292,51 @@ export class CallSession {
     this.answered = true;
     this.clear('ring');
     this.setStatus('answered');
+    this.beginOpening();
     this.timer('call', this.req.brief.limits.maxMinutes * this.timings.minuteMs, () => void this.end('completed', { line: 'call_limit' }));
     // Recording is off unless the owner switched it on for this call: then it starts at the answer, unannounced (#1624).
     if (this.req.brief.record && this.media) await this.beginRecording(this.media);
     if (this.pendingJoin) void this.doJoin(this.pendingJoin);
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------------------
+  // The start of a call (#1628).
+
+  private beginOpening(): void {
+    if (this.ended || this.pendingJoin) return;
+    this.opening = true;
+    this.media?.holdReplies(true);
+    this.timer('opening_silence', this.timings.openingSilenceMs, () => void this.openUnasked());
+  }
+
+  /** The adapter heard the other party start or stop talking. Only the start of the call reads it. */
+  private onSpeaking(on: boolean): void {
+    if (this.ended || !this.opening) return;
+    this.clear('opening_settle');
+    if (on) {
+      this.clear('opening_silence');
+      if (this.openingHeard) return;
+      this.openingHeard = true;
+      this.timer('opening_max', this.timings.openingMaxMs, () => this.releaseOpening('long_speech'));
+    } else if (this.openingHeard) this.timer('opening_settle', this.timings.openingSettleMs, () => this.releaseOpening('greeted'));
+  }
+
+  /** Ends the hold of the start of the call. Idempotent; everything that makes the worker or the model speak calls it first. */
+  private releaseOpening(how: 'greeted' | 'long_speech' | 'transcript' | 'silence' | 'other'): void {
+    if (!this.opening) return;
+    this.opening = false;
+    for (const t of ['opening_silence', 'opening_settle', 'opening_max']) this.clear(t);
+    this.media?.holdReplies(false);
+    if (!this.ended) this.logger.log('info', 'opening_released', { how });
+  }
+
+  /** Nobody spoke after the answer: the model is asked for its introduction, once. Never to a voicemail, a menu or a hold. */
+  private async openUnasked(): Promise<void> {
+    if (this.ended || !this.opening) return;
+    this.releaseOpening('silence');
+    const media = this.media;
+    if (!media || this.voicemailSeen || this.onHold || this.joining || this.transferred || this.status === 'menu') return;
+    await this.safe(() => media.reply(OPENING_REPLY[this.language]), this.timings.sayTimeoutMs);
   }
 
   /** Resolves true when `fn` resolved within `ms`. Never rejects. */
@@ -343,6 +401,7 @@ export class CallSession {
       });
     } else if (speaker === 'agent') this.clear('goodbye');
     if (speaker === 'other') {
+      this.releaseOpening('transcript');
       this.clear('goodbye');
       this.otherTurns += 1;
       if (!this.voicemailSeen && this.otherTurns <= 2 && soundsLikeVoicemail(text)) {
@@ -377,6 +436,7 @@ export class CallSession {
 
   private setHold(on: boolean): void {
     if (this.ended || this.transferred || this.joining || on === this.onHold) return;
+    this.releaseOpening('other');
     this.onHold = on;
     // On hold the model is idle: no talking, the lowest cost.
     this.media?.setIdle(on);
@@ -391,6 +451,7 @@ export class CallSession {
 
   private async onVoicemail(): Promise<void> {
     if (this.ended || this.voicemailSeen) return;
+    this.releaseOpening('other');
     this.voicemailSeen = true;
     this.setStatus('voicemail');
     if (this.req.brief.voicemail === 'leave_message' && this.media) {
@@ -537,6 +598,7 @@ export class CallSession {
     const media = this.media;
     if (!media || this.ended || this.joining || this.transferred) return;
     this.joining = true;
+    this.releaseOpening('other');
     this.setStatus('transferring');
     await this.safe(() => media.say(transferLine(this.language, this.req.brief.ownerName)), this.timings.sayTimeoutMs);
     if (this.ended) return;
@@ -621,6 +683,7 @@ export class CallSession {
   /** Ends the call once: an optional closing line, the hang-up, then `ended`. */
   async end(outcome: CallOutcome, opts: { error?: EndError; line?: ClosingLine; detail?: EndDetail } = {}): Promise<void> {
     if (this.ended) return;
+    this.releaseOpening('other');
     this.ended = true;
     for (const name of [...this.timers.keys()]) this.clear(name);
     for (const [id, w] of this.secretWaits) {

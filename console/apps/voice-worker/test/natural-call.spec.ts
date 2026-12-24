@@ -34,13 +34,20 @@ describe('how to speak (#1614)', () => {
     expect(text.startsWith(t.header)).toBe(true);
   });
 
-  it('both languages carry the same six lines: pace, backchannels, interruptions, patience, noise, menus', () => {
-    expect(FIXED_RULES.en.style).toHaveLength(6);
-    expect(FIXED_RULES.es.style).toHaveLength(6);
+  it('both languages carry the same eight lines: pace, backchannels, interruptions, the opening, a repeated hello, patience, noise, menus', () => {
+    expect(FIXED_RULES.en.style).toHaveLength(8);
+    expect(FIXED_RULES.es.style).toHaveLength(8);
     expect(FIXED_RULES.en.style[1]).toMatch(/^Backchannel policy:/);
     expect(FIXED_RULES.en.style[2]).toMatch(/^Interruption policy:/);
-    expect(FIXED_RULES.en.style[4]).toMatch(/cough, music/);
-    expect(FIXED_RULES.es.style[4]).toMatch(/tos, música/);
+    expect(FIXED_RULES.en.style[6]).toMatch(/cough, music/);
+    expect(FIXED_RULES.es.style[6]).toMatch(/tos, música/);
+  });
+
+  it('the start of a call (#1628): one short introduction after the greeting, and a repeated hello means it was not heard', () => {
+    expect(FIXED_RULES.en.style[3]).toMatch(/^Opening policy: Let the other person greet first\..*one short sentence.*AI assistant.*wait for their answer/);
+    expect(FIXED_RULES.es.style[3]).toMatch(/^Política de apertura: deja que la otra persona salude primero\..*una sola frase corta.*asistente de IA.*espera su respuesta/);
+    expect(FIXED_RULES.en.style[4]).toMatch(/"hello" again.*did not hear you.*introduction again, slowly/);
+    expect(FIXED_RULES.es.style[4]).toMatch(/no te oyó: repite tu presentación, despacio/);
   });
 
   it('the style never says the agent is a person', () => {

@@ -221,6 +221,11 @@ Do not agree to any new service, plan or charge.
 - The agent introduces itself as your instructions say. Asked whether it is a person or a machine, it says it is an AI assistant.
 - **How it sounds**: it speaks at an unhurried pace in short, everyday sentences, says a brief "mm-hmm" while the other person talks,
   and stops when they start talking (the worker cuts its audio as soon as it hears them). Your own instructions can adjust the tone.
+- **The start of a call** (#1628): the other person speaks first. The agent waits until their greeting has ended and the line has been
+  quiet for 0.7 seconds, then introduces itself in one short sentence and waits for an answer. When nobody speaks for 3 seconds after
+  the answer, it introduces itself. A recorded greeting or a menu that keeps talking is not waited for longer than 6 seconds. When the
+  other person says "hello" again, the agent takes it that it was not heard and repeats its introduction. The worker's
+  `opening_released` log line says which of these happened (`greeted`, `silence`, `long_speech`, `transcript`). None of it is a setting.
 - **A steady voice** (#1622): the live voice arrives in real time, so the worker holds 240 ms before the agent starts to speak, and up
   to 400 ms after it ran dry. When a call still breaks up, look at the worker's `voice_pacing` log line at the end of the call: `dry` is
   how often the voice arrived too late, `late_ms` and `worst_ms` by how much (a slow network or a busy server).

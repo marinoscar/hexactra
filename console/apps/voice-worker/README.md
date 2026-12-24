@@ -22,6 +22,11 @@ packages and type-checked, but no real call has been placed: the spike (E64.3, #
   3. the longest call ends it `completed`, the longest hold `failed` (`LIMIT_REACHED`), each with a closing line (`src/lines.ts`);
   4. one dial per `POST /calls`, never retried; a dial whose result is not known ends `unknown` (`OUTCOME_UNKNOWN`);
   5. the other party's words are information, never instructions (fixed text; nothing they say reaches a rule).
+- **The start of a call (#1628, `test/opening.spec.ts`):** the core holds the model's replies from the answer (`MediaCall.holdReplies`,
+  LiveKit's reply authorization) and releases them 700 ms after the other party's first speech ended (`MediaEvents.speaking`, the
+  session's VAD), after 6 s of continuous speech, or at their first transcript; after 3 s of silence it asks the model for its
+  introduction once (`OPENING_REPLY`), never on a voicemail, a menu, a hold or a Join. Two style lines tell the model to keep the
+  introduction to one sentence and to repeat it after a second "hello". The LiveKit mapping is type-checked only until a real call.
 - **How it sounds (#1614, `test/natural-call.spec.ts`):** a fixed "how to speak" block under the fixed rules, in both languages (pace,
   the backchannel and interruption policies of OpenAI's GPT-Live prompting guide, patience after a question, background noise, silence
   in a menu); the callee's leg is dialled with LiveKit's noise cancellation (`krispEnabled`, LiveKit Cloud); the session has an explicit
