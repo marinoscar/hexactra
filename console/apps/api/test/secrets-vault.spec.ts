@@ -161,6 +161,20 @@ describe('the OAuth client against the fake Vault', () => {
     await expect(oauth.exchangeCode(again.e, creds, { code, verifier: again.verifier, redirectUri: vault.options.redirectUris[0]!, resource: vault.resource })).rejects.toBeInstanceOf(OAuthClientError);
   });
 
+  it('with no grace window, a replay in the same millisecond as the rotation is refused too (#1630)', async () => {
+    const { e, verifier, location } = await authorize();
+    const first = await oauth.exchangeCode(e, creds, { code: location.searchParams.get('code')!, verifier, redirectUri: vault.options.redirectUris[0]!, resource: vault.resource });
+    // The clock stands still: the rotation and the replay happen at the same millisecond.
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const second = await oauth.refresh(e, creds, { refreshToken: first.refreshToken!, resource: vault.resource });
+      await expect(oauth.refresh(e, creds, { refreshToken: first.refreshToken!, resource: vault.resource })).rejects.toMatchObject({ kind: 'invalid_grant' });
+      await expect(oauth.refresh(e, creds, { refreshToken: second.refreshToken!, resource: vault.resource })).rejects.toMatchObject({ kind: 'invalid_grant' });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('rotates the refresh token on use; replaying the old one revokes the whole grant', async () => {
     const { e, verifier, location } = await authorize();
     const first = await oauth.exchangeCode(e, creds, { code: location.searchParams.get('code')!, verifier, redirectUri: vault.options.redirectUris[0]!, resource: vault.resource });
