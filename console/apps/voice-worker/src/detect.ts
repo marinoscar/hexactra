@@ -1,6 +1,6 @@
 // Hold, voicemail and phone-menu detection from what the other party said (E64.9, #1512; E64.14, #1517), and the language they speak.
-// The media adapter may also signal hold, voicemail or a menu directly (LiveKit's answering-machine detection, a hold detector of its
-// own); these phrase lists are the worker's fallback, in English and Spanish, and what the tests drive. A phrase list decides a status,
+// These phrase lists are how the worker recognises them, in English and Spanish: the LiveKit adapter has no detection of its own
+// (#1632; LiveKit's answering-machine detection is not used). A media adapter may still signal one directly (`MediaEvents`). A phrase list decides a status,
 // and `spokenLanguage` the language of the worker's own closing lines, only: neither changes a limit, a number or what may be agreed.
 
 const norm = (s: string) =>

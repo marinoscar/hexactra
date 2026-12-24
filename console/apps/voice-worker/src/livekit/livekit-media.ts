@@ -18,7 +18,10 @@
 //      `SipClient.transferSipParticipant` (a cold SIP REFER of the callee to the owner's number) as the other documented way; it is not
 //      used: a REFER drops the call from LiveKit before the owner answers, so a no-answer could not come back to the agent, and it depends
 //      on the trunk accepting REFER. The owner's real calls confirm the warm way;
-//   5. after the answer, LiveKit's answering-machine detection (`voice.AMD`) reports a voicemail or a menu;
+//   5. a voicemail greeting, a menu and a hold are recognised by the core's phrase lists (`detect.ts`) from the transcript. LiveKit's
+//      answering-machine detection is NOT used (#1632): its gated mode holds and directs the model's replies with instructions and a
+//      keypad tool of its own, which the fixed rules and the fixed in-call tool list forbid, and its listen-only mode puts a second
+//      model provider on the call. (The earlier call to it never started: `execute()` without `start()` throws.)
 //   6. hang-up deletes the room, which ends every leg at once;
 //   7. Listen in (E64.13): a hidden, subscribe-only room token per listener (`listen-token.ts`), 2 minutes to connect; at the transfer
 //      point of a Join every listener is removed from the room (`dropListeners`), and deleting the room at the end removes the rest.
@@ -373,19 +376,6 @@ export class LiveKitMedia implements MediaAdapter {
     void dialOne(req.to, CALLEE, req.ringTimeoutMs).then(
       () => {
         watch.answered();
-        // LiveKit's answering-machine detection (`voice.AMD`, documented for Node): a voicemail greeting or a menu. Its failure
-        // changes nothing: the core's phrase lists (`detect.ts`) still apply.
-        void (async () => {
-          try {
-            const amd = new voice.AMD(session, { participantIdentity: CALLEE });
-            const done = await amd.execute();
-            const c = String(done.category);
-            if (c === 'machine-vm' || c === 'machine-unavailable') events.voicemail();
-            else if (c === 'machine-ivr') events.menu();
-          } catch {
-            this.logger.log('warn', 'amd_unavailable', {});
-          }
-        })();
       },
       (e: unknown) => watch.failed(e),
     );
