@@ -371,8 +371,9 @@ export class FakeVault {
     if (form.get('resource') && form.get('resource') !== this.resource) return this.json(res, 400, { error: 'invalid_target' });
     if (grant.refresh !== presented) {
       const old = grant.retired.get(presented)!;
-      // A retry of a lost response inside the grace window gets the pair that was issued; anything later is REUSE.
-      if (Date.now() - old.at <= this.options.refreshGraceMs) return this.json(res, 200, { access_token: old.next.access, token_type: 'Bearer', expires_in: this.options.accessTtlSeconds, refresh_token: old.next.refresh, scope: grant.scopes.join(' ') });
+      // A retry of a lost response inside the grace window gets the pair that was issued; anything later is REUSE. Strictly inside:
+      // with no window (0) a replay in the same millisecond as the rotation is reuse too (#1630).
+      if (Date.now() - old.at < this.options.refreshGraceMs) return this.json(res, 200, { access_token: old.next.access, token_type: 'Bearer', expires_in: this.options.accessTtlSeconds, refresh_token: old.next.refresh, scope: grant.scopes.join(' ') });
       grant.revoked = true;
       return this.json(res, 400, { error: 'invalid_grant' });
     }
