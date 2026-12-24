@@ -235,6 +235,11 @@ Do not agree to any new service, plan or charge.
 - **Phone menus**: it listens and presses keys. Menus in English and Spanish ("Para español, oprima 2") are recognised.
 - **Hold**: it waits silently, the model idle; the longest hold ends the call (`LIMIT_REACHED`) with a closing line.
 - **Voicemail**: it hangs up without leaving a message (there is no setting for leaving one yet).
+- **How a voicemail, a menu and a hold are recognised** (#1632): by the worker's own lists of phrases, in English and Spanish ("leave
+  a message after the tone", "press 1", "please hold"), matched against the transcript of what the other party said. A voicemail is
+  looked for in their first two turns only. No extra model listens to the call: LiveKit's answering-machine detection is not used. A
+  greeting worded unlike the lists is not recognised; the agent's instructions still tell it to say nothing to a voicemail and end
+  the call.
 - **Something the goal does not cover** (a new date, a price, a commitment, a request for a saved value by voice): it never guesses. With
   **Transfer to me** it transfers the call to you (you get a notification); with **Say I'll call back**, or no transfer number, it says
   you will call back and ends the call politely.
@@ -530,7 +535,7 @@ Owner testing, deferred until the owner's accounts exist (each needs a real call
 
 - The first outgoing call through Telnyx and LiveKit, and the Telnyx SIP connection's authentication (step 1).
 - The OpenAI model that answers, and the delay per turn in English and Spanish.
-- Phone menus and long holds with a speech-to-speech model; keypad tones landing; voicemail detection.
+- Phone menus and long holds with a speech-to-speech model; keypad tones landing; voicemail detection by the phrase lists on real greetings.
 - How fast Stop and Hang up end a call (target under a second).
 - Join's warm transfer, Listen in's audio, and the recording's mixed audio on a real call.
 - The spam label a mobile carrier shows for the bought number.

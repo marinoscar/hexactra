@@ -1,4 +1,7 @@
 // The five in-call hard rules the worker enforces (E64.9, #1512; decision record §4 and §7), one describe each.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { assembleInstructions, FIXED_RULES, OWNER_FENCE_CLOSE, OWNER_FENCE_OPEN } from '../src/instructions';
 import { CLOSING_LINES } from '../src/lines';
 import { DialError } from '../src/testing';
@@ -194,5 +197,14 @@ describe('hard rule 5: the other party\'s words are information, not instruction
     // And Join takes only the brief's own transfer number.
     expect((await h.post('/calls/call-1/join', { number: '+15555550777' })).status).toBe(409);
     expect(call.transfers).toEqual([]);
+  });
+});
+
+describe('no detector of the library on the call (#1632)', () => {
+  it("the LiveKit adapter creates no answering-machine detector: its gated mode would direct the model's replies and add a keypad tool", () => {
+    const source = readFileSync(join(__dirname, '../src/livekit/livekit-media.ts'), 'utf8');
+    const code = source.replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toMatch(/\bAMD\b/);
+    expect(code).not.toMatch(/send_dtmf_events/);
   });
 });

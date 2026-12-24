@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Voicemail, menu and hold detection is described as it works** (#1632). The worker's call to LiveKit's answering-machine detection never started (it logged `amd_unavailable` on every call) and is removed; a voicemail, a menu and a hold are recognised by the worker's own phrase lists, as before. Nothing changes on a call.
 - **The start of a call sounds natural** (#1628, console 1.276.3). The agent answered the first sound on the line with a long introduction, and went on to small talk when the other person said "hello" again.
   - **The other person speaks first.** The agent waits until their greeting has ended and the line has been quiet for 0.7 seconds. When nobody speaks for 3 seconds after the answer, it introduces itself.
   - **The introduction is one short sentence**, then the agent waits for an answer.

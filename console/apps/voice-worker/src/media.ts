@@ -33,7 +33,7 @@ export interface MediaEvents {
   /** A phone menu was recognised (optional). */
   menu(): void;
   turn(speaker: 'agent' | 'other', text: string): void;
-  /** The adapter's own answering-machine detection said voicemail. */
+  /** An adapter's own detection said voicemail (optional: the LiveKit adapter has none, #1632; the phrase lists in `detect.ts` apply). */
   voicemail(): void;
   /** The adapter's own hold detection (the phrase lists in `detect.ts` also apply). */
   hold(on: boolean): void;

@@ -32,6 +32,8 @@ packages and type-checked, but no real call has been placed: the spike (E64.3, #
   in a menu); the callee's leg is dialled with LiveKit's noise cancellation (`krispEnabled`, LiveKit Cloud); the session has an explicit
   VAD (the bundled one), so LiveKit stops playing the agent's audio when the other party talks. None of it is a setting.
 - **Hold:** the model goes idle (no replies, the lowest cost) and `on_hold` is reported; the longest hold applies.
+- **Voicemail, menu and hold detection (#1632):** the phrase lists of `src/detect.ts` on the transcript, in both languages. The LiveKit
+  adapter creates no answering-machine detector (`test/hard-rules.spec.ts` pins it).
 - **Voicemail:** as the brief says, `hang_up` (says nothing) or `leave_message` (one short message), outcome `voicemail`.
 - **Join (E64.12):** only to the brief's transfer number. The worker says the transfer line (the call's language, the owner's first name
   when the brief has `ownerName`), rings the owner for 30 seconds while the agent stays (a warm transfer: `MediaCall.transfer`), then
