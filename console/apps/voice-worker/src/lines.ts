@@ -6,6 +6,7 @@
 //                    the voicemail message frame. The instructions (`instructions.ts`) quote them to the model.
 //   CLOSING_LINES    what the worker says itself, only when it must end a call the model did not end (a limit, the console lost).
 //   VOICEMAIL_REPLY  what the worker asks the model when it reached a voicemail and the brief says `leave_message`.
+//   OPENING_REPLY    what the worker asks the model when the call was answered and nobody spoke (#1628).
 //
 // A test fails when a key is missing in one language or a line is empty (`test/languages.spec.ts`). Keep the keys.
 import type { VoiceLanguage } from './contract';
@@ -57,4 +58,10 @@ export function transferLine(language: VoiceLanguage, ownerName: string | null):
 export const VOICEMAIL_REPLY: Readonly<Record<VoiceLanguage, string>> = {
   en: `You reached a voicemail. Leave one short message now, in this frame, with {reason} in a few words of your own: "${FIXED_LINES.en.voicemail_frame}" No facts, no saved value.`,
   es: `Llegaste a un buzón de voz. Deja ahora un mensaje breve con este formato, con {reason} en pocas palabras tuyas: "${FIXED_LINES.es.voicemail_frame}" Sin datos ni valores guardados.`,
+};
+
+/** What the worker asks the model when the call was answered and nobody spoke (#1628): its introduction, once. */
+export const OPENING_REPLY: Readonly<Record<VoiceLanguage, string>> = {
+  en: 'The call was answered and nobody has spoken yet. Say hello and your one-sentence introduction now, then wait for an answer.',
+  es: 'Contestaron la llamada y nadie ha hablado todavía. Saluda y di ahora tu presentación de una sola frase, luego espera la respuesta.',
 };

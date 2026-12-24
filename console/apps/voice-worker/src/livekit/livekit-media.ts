@@ -321,6 +321,11 @@ export class LiveKitMedia implements MediaAdapter {
       session.on(voice.AgentSessionEventTypes.UserInputTranscribed, (ev) => {
         if (ev.isFinal) events.turn('other', ev.transcript);
       });
+      // The other party starts and stops talking (the session's VAD): the core times the start of the call by it (#1628).
+      session.on(voice.AgentSessionEventTypes.UserStateChanged, (ev) => {
+        if (ev.newState === 'speaking') events.speaking(true);
+        else if (ev.oldState === 'speaking') events.speaking(false);
+      });
       session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {
         const item = ev.item as { type?: string; role?: string; textContent?: string };
         if (item.type === 'message' && item.role === 'assistant' && item.textContent) events.turn('agent', item.textContent);
@@ -402,6 +407,17 @@ export class LiveKitMedia implements MediaAdapter {
       return null;
     };
 
+    // Two reasons hold the model's replies: a phone hold (`setIdle`) and the start of the call (`holdReplies`, #1628). Either one holds.
+    const quiet = { idle: false, opening: false };
+    const applyQuiet = () => {
+      try {
+        if (quiet.idle || quiet.opening) session.pauseReplyAuthorization();
+        else session.resumeReplyAuthorization();
+      } catch {
+        // The session may be closing.
+      }
+    };
+
     let hungUp = false;
     // Every listener identity minted, with the time its token stops being accepted at connect.
     const listeners = new Map<string, number>();
@@ -449,14 +465,17 @@ export class LiveKitMedia implements MediaAdapter {
         }
       },
       setIdle: (idle) => {
+        quiet.idle = idle;
+        applyQuiet();
         try {
-          if (idle) {
-            session.pauseReplyAuthorization();
-            void session.interrupt({ force: true });
-          } else session.resumeReplyAuthorization();
+          if (idle) void session.interrupt({ force: true });
         } catch {
           // The session may be closing.
         }
+      },
+      holdReplies: (on) => {
+        quiet.opening = on;
+        applyQuiet();
       },
       listen: async (ttlSeconds) => {
         const { identity, token } = await mintListenToken(cfg.apiKey, cfg.apiSecret, roomName, ttlSeconds);

@@ -12,7 +12,8 @@
 //
 // HOW TO SPEAK (#1614) follows the rules and comes before the goal: pace and wording, and OpenAI's GPT-Live prompting headings
 // (`Backchannel policy`, `Interruption policy`), patience after a question, and background noise. Style only; the owner's own
-// instructions still come last and may adjust the tone.
+// instructions still come last and may adjust the tone. The start of a call (#1628) is two more lines of it: one short introduction
+// after the other party's greeting, and a repeated "hello" means the introduction was not heard.
 import type { VoiceLanguage, WorkerBrief } from './contract';
 import { FIXED_LINES } from './lines';
 
@@ -61,6 +62,8 @@ export const FIXED_RULES: Readonly<Record<VoiceLanguage, RuleText>> = {
       'Speak warmly and naturally, at an unhurried pace, like a person making a quick everyday call. Use contractions and short sentences. Be clear and direct, not overly cheerful.',
       'Backchannel policy: Use occasional brief acknowledgments such as "mm-hmm" or "okay" while the other person talks. Keep them short and varied.',
       'Interruption policy: When the other person starts talking, stop right away, even in the middle of a sentence, and listen until they finish. Answer what they said last; do not resume a sentence they cut off.',
+      'Opening policy: Let the other person greet first. Then say one short sentence: a greeting, that you are an AI assistant, and who you are calling for. Stop there and wait for their answer before anything else.',
+      'If they say "hello" again, or ask who is calling, they did not hear you: say your introduction again, slowly, and do not go on until they answer it.',
       'After you ask a question, the other person has the next turn. Silence alone is not a reason to repeat, rephrase or follow up.',
       'Do not treat a cough, music, a television or a nearby conversation as something said to you. If you could not hear, ask once to repeat.',
       'In a phone menu, on hold, or while a recording plays, stay silent: no acknowledgments.',
@@ -96,6 +99,8 @@ export const FIXED_RULES: Readonly<Record<VoiceLanguage, RuleText>> = {
       'Habla con calidez y naturalidad, sin prisa, como una persona que hace una llamada breve y cotidiana. Usa frases cortas y un lenguaje sencillo. Sé claro y directo, sin exceso de entusiasmo.',
       'Política de señales de escucha: usa de vez en cuando señales breves como "ajá" o "claro" mientras la otra persona habla. Que sean cortas y variadas.',
       'Política de interrupciones: cuando la otra persona empiece a hablar, deja de hablar de inmediato, aunque estés a mitad de una frase, y escucha hasta que termine. Responde a lo último que dijo; no retomes la frase que te cortó.',
+      'Política de apertura: deja que la otra persona salude primero. Luego di una sola frase corta: un saludo, que eres un asistente de IA y de parte de quién llamas. Detente ahí y espera su respuesta antes de seguir.',
+      'Si vuelve a decir "aló", "hola" o "bueno", o pregunta quién llama, no te oyó: repite tu presentación, despacio, y no sigas hasta que la responda.',
       'Después de hacer una pregunta, el turno es de la otra persona. El silencio por sí solo no es motivo para repetir, reformular ni insistir.',
       'No tomes una tos, música, un televisor o una conversación cercana como algo dicho a ti. Si no oíste bien, pide una vez que lo repitan.',
       'En un menú telefónico, en espera o mientras suena una grabación, guarda silencio: sin señales de escucha.',

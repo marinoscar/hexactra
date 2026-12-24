@@ -37,6 +37,8 @@ export interface FakeCall {
   /** The agent left the call after a transfer the owner answered (E64.12). */
   left: boolean;
   idle: boolean[];
+  /** Every hold and release of the model's replies at the start of the call (#1628), in order. */
+  held: boolean[];
   recordingStarted: boolean;
   /** Where the worker asked the line's audio to go while it records (null while it does not). */
   recordingSink: RecordingSink | null;
@@ -128,6 +130,7 @@ export class FakeMedia implements MediaAdapter {
       transferTimeouts: [],
       left: false,
       idle: [],
+      held: [],
       recordingStarted: false,
       recordingSink: null,
       recordingActs: [],
@@ -177,6 +180,9 @@ export class FakeMedia implements MediaAdapter {
       },
       setIdle: (idle) => {
         fake.idle.push(idle);
+      },
+      holdReplies: (on) => {
+        fake.held.push(on);
       },
       listen: async (ttlSeconds) => {
         // Shaped like a room token (three base64url parts); INVENTED, it opens nothing.

@@ -28,6 +28,8 @@ export type MediaClose = 'remote_hangup' | 'no_answer' | 'busy' | 'failed' | 'lo
 export interface MediaEvents {
   ringing(): void;
   answered(): void;
+  /** The other party started (`true`) or stopped (`false`) talking, as the adapter's voice activity detector heard it (#1628). */
+  speaking(on: boolean): void;
   /** A phone menu was recognised (optional). */
   menu(): void;
   turn(speaker: 'agent' | 'other', text: string): void;
@@ -75,6 +77,11 @@ export interface MediaCall {
   leave(): Promise<void>;
   /** On hold: the model is idle (no replies, lowest cost) but the line is still heard, to notice the end of the hold. */
   setIdle(idle: boolean): void;
+  /**
+   * The start of a call (#1628): while held, the model's replies wait (the line is still heard and nothing is dropped); released, a
+   * waiting reply is said. Independent of `setIdle`: the model speaks only when neither holds it.
+   */
+  holdReplies(on: boolean): void;
   /** Mints a listen-only access to the call (E64.13). Nothing is recorded by a listener. */
   listen(ttlSeconds: number): Promise<ListenGrant>;
   /** Drops every listener (the transfer point of a Join: the call is the owner's). Later listeners are the core's to refuse. */
