@@ -229,6 +229,8 @@ export class ExternalBrowserController {
       await this.tasks.transition(userId, runId, 'cancelled', { error: 'Stopped by the user', stopReason: 'cancelled' }, { sessionEnded: !!run.sessionId });
       throw new ConflictException({ code: 'SESSION_CANCELLED', message: 'The user stopped this session' });
     }
+    // Stop ended it (`TasksService.cancel`): the assistant is told so, not only that the session is over.
+    if (run.status === 'cancelled' && run.cancelRequestedAt) throw new ConflictException({ code: 'SESSION_CANCELLED', message: 'The user stopped this session' });
     if (run.status === 'succeeded' || run.status === 'failed' || run.status === 'cancelled' || !run.sessionId) {
       throw new ConflictException({ code: 'SESSION_ENDED', message: 'This browser session has ended' });
     }

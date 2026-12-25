@@ -321,7 +321,7 @@ export class TasksService {
   }
 
   /**
-   * Cancel: at once while queued or waiting for a person; otherwise flag it for the runner and tell it now (`run.cancel`,
+   * Cancel: at once while queued, paused, waiting for a person or driven by an outside assistant; otherwise flag it for the runner and tell it now (`run.cancel`,
    * E38.1): the runner stops before its next action and aborts the model call or wait in flight, within about two seconds.
    * The first press stamps `cancelRequestedAt`, the start of the stop-latency measure; a second press changes nothing.
    */
@@ -342,6 +342,8 @@ export class TasksService {
       if (this.fabric && run.sessionId) await this.fabric.request('DELETE', `/v1/sessions/${run.sessionId}`).catch(() => undefined);
       return this.transition(userId, id, 'cancelled', { error: 'Cancelled by the user', stopReason: 'cancelled' }, { sessionEnded: true });
     }
+    // An outside assistant drives it: no worker would see the flag, and the assistant may never call again. End it now, with its session.
+    if (run.trigger === 'external') return this.transition(userId, id, 'cancelled', { error: 'Stopped by the user', stopReason: 'cancelled' });
     await this.db(userId).run.updateMany({ where: { id }, data: { cancelRequested: true } });
     // After the write, so the worker that hears it finds the flag set; the poll covers a lost event.
     await this.events?.publish({ type: 'run.cancel', runId: id, ownerUserId: userId });

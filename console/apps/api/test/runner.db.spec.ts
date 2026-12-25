@@ -662,8 +662,9 @@ describe('external agents driving a browser through the console', () => {
   it('records every action as a redacted step, enforces sites, answers handoffs, types secrets unseen, and stops on cancel', async () => {
     const userId = await login(`ext-${stamp}@example.test`);
     const prisma = app.get(PrismaService);
-    const tasks = app.get(TasksService);
     const fabric = fakeFabric();
+    // One fabric for both, as in the app: Stop ends the session from the tasks service.
+    const tasks = new TasksService(prisma, undefined, fabric.client);
     const ctl = new ExternalBrowserController(prisma, fabric.client, tasks);
 
     const { runId } = await ctl.open(userId, { profile: 'default', actor: 'agent-x', goal: 'Check my order', allowedDomains: ['shop.example.test'], hostId: null });
@@ -690,8 +691,9 @@ describe('external agents driving a browser through the console', () => {
     expect(stored).not.toContain(SECRET);
     expect(stored).not.toContain('s3cr3t');
 
-    // The user stops it: the next action is refused and the session ends.
+    // The user stops it: the session ends at once, and the next action is refused without ending it again.
     await tasks.cancel(userId, runId);
+    expect(fabric.ended()).toBe(1);
     await expect(ctl.act(userId, runId, { action: { type: 'tabs' } })).rejects.toThrow(/stopped this session/);
     expect((await db.run.findFirstOrThrow({ where: { id: runId } })).status).toBe('cancelled');
     expect(fabric.ended()).toBe(1);
