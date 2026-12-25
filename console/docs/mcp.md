@@ -373,7 +373,7 @@ Every tool, as `tools/list` announces it (generated from the registry by `apps/a
 - Type codes with `browser_type_secret`, so the agent never sees them.
 - Close sessions when done.
 
-Sessions are limited to `allowed_domains` when the client sets them.
+Sessions are limited to `allowed_domains` when the client sets them. A session with no call for 60 minutes ends by itself; the time the person takes to answer a question is not counted ([runs.md](runs.md#stop-e381)).
 
 ## Results
 
