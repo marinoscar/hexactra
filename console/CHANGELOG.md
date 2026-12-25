@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A run an outside assistant leaves behind ends by itself** (#1636, console 1.277.4). A browser session ChatGPT or another assistant opened and never closed stayed "running" for days. It now ends after 60 minutes without activity. The time you take to answer a question is not counted, and nothing ends while you control the machine.
+- **Stop ends a run an outside assistant drives at once** (#1634, console 1.277.3). It waited for the assistant's next call, which might never come.
 - **Voicemail, menu and hold detection is described as it works** (#1632). The worker's call to LiveKit's answering-machine detection never started (it logged `amd_unavailable` on every call) and is removed; a voicemail, a menu and a hold are recognised by the worker's own phrase lists, as before. Nothing changes on a call.
 - **The start of a call sounds natural** (#1628, console 1.276.3). The agent answered the first sound on the line with a long introduction, and went on to small talk when the other person said "hello" again.
   - **The other person speaks first.** The agent waits until their greeting has ended and the line has been quiet for 0.7 seconds. When nobody speaks for 3 seconds after the answer, it introduces itself.
