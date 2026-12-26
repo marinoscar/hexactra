@@ -79,14 +79,14 @@ export function ownerTexts(run: OwnerTextsRun, chatMessages: readonly string[] =
   return out;
 }
 
-/** The owner's own messages of the run's chat (newest 200), or none. A failed read is none: fewer numbers, never more. */
-async function chatMessagesOf(d: Pick<HostDeps, 'prisma' | 'log'>, userId: string, conversationId: string | null): Promise<string[]> {
+/** The owner's own messages of the run's chat (newest 200), or none. A failed read is none: fewer numbers and links, never more. */
+export async function chatMessagesOf(d: Pick<HostDeps, 'prisma' | 'log'>, userId: string, conversationId: string | null): Promise<string[]> {
   if (!conversationId) return [];
   try {
     const rows = await d.prisma.chatMessage.findMany({ where: { conversationId, role: 'user', conversation: { userId } }, orderBy: { seq: 'desc' }, take: 200, select: { text: true } });
     return rows.map((r) => r.text);
   } catch (e) {
-    d.log.warn(`run: the chat messages could not be read for the phone (${e instanceof Error ? e.name : 'error'})`);
+    d.log.warn(`run: the chat messages could not be read (${e instanceof Error ? e.name : 'error'})`);
     return [];
   }
 }
