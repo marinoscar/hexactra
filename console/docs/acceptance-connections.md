@@ -35,6 +35,17 @@ Each step is a checklist. Tick what you saw.
 - [ ] A **second account of the same provider** is a second connection (no duplicate); connecting the first again updates it.
 - [ ] **Always available** (E50.17): the Accounts and tools page says "What is switched on here is available to the agent in every task and chat. It sends or changes things without asking when the goal needs it; switch a capability off to stop that." (E58.6: a write you switched on runs without a question.) A new chat, a task and a one-off run each can use your active accounts (at the capabilities switched on) and the MCP tools you set to read or write; pause one account and the next run does not get it; resume it and it is back.
 
+### 1a. A company on Microsoft Entra ID
+
+For a work tenant you administer, ideally one with a Conditional Access rule ([microsoft-entra.md](microsoft-entra.md)). Deferred when you have none.
+
+- [ ] Typing the company's **domain** saves its tenant ID.
+- [ ] **Start using it** before the certificate is uploaded is refused and changes nothing; after the upload it is accepted, and **Test app setup** passes.
+- [ ] **Approve for the organization** comes back to the administrator page with the success message.
+- [ ] A person of the company connects; **Test** passes for Mail, Calendar and Documents. The sign-in still refreshes the next day.
+- [ ] An account of **another organization**, and a personal account, are refused with their own message.
+- [ ] Before the approval, or without an assignment when **Assignment required** is on, the person sees the matching message; the same for a Conditional Access block.
+
 ### 2. The example task
 
 - [ ] Create the task **"Pay the car loan"** in the web app (README, [Accounts and deliveries in the form](../README.md#accounts-and-deliveries-in-the-form)): a goal with **one parameter**, `{{Amount}}` (type money), and saved values or saved logins for the rest.

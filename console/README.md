@@ -136,6 +136,7 @@ Once per deployment, in this order. Each step links to its reference.
 | [docs/mcp-apps.md](docs/mcp-apps.md) | The in-chat cards |
 | [docs/security-hosted-clients.md](docs/security-hosted-clients.md) | The threat model |
 | [docs/connections.md](docs/connections.md) | Connections, one chapter: Google and Microsoft accounts and MCP servers, capabilities and defaults, the administrator's setup and the capability matrix, how tokens are kept, what the agent can do and the rules, the mail trigger, limits, what is not offered |
+| [docs/microsoft-entra.md](docs/microsoft-entra.md) | Microsoft Entra ID (Azure AD) for a company, with pictures: one organization, a certificate or a client secret, the administrator's approval, what people see, rotation, what is not supported |
 | [docs/deliveries.md](docs/deliveries.md) | Deliveries after a run: the four kinds, outputs, masking, recipients, retries, the report link |
 | [docs/security-connections.md](docs/security-connections.md) | Threat model for connections and deliveries: what stops each threat and what does not |
 | [docs/acceptance-connections.md](docs/acceptance-connections.md) | The owner's acceptance checklist (eleven steps) and what only a real account can confirm |

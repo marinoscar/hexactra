@@ -391,6 +391,9 @@ Read the `connection.connect_failed` row's `meta`:
 | `exchange_failed` | `cause: save_failed`, `error`, `code` | The provider accepted the code but the connection could not be stored (database, credential store: `SECRETS_ENCRYPTION_KEY`). |
 | `refused` | `reason` carries the provider's error code | The provider returned `error=` on the redirect. |
 | `admin_consent_required` | none | Microsoft: an administrator has to approve the app. |
+| `wrong_tenant` | none | Microsoft: the account is not of the organization set in Administration ([../microsoft-entra.md](../microsoft-entra.md)). |
+| `blocked_by_policy` | none | Microsoft: a rule of the organization (Conditional Access) refused the sign-in. The Entra administrator allows the app. |
+| `not_assigned` | none | Microsoft: the app requires assignment and the person has none. The Entra administrator assigns them. |
 
 ### The chat answers "The AI could not answer (AI_INVALID_REQUEST ...)"
 
@@ -458,6 +461,8 @@ On the task page, the email trigger shows a status; the history (`GET /api/mail-
 Deployment limits are the `mailTriggers` system settings: `minPollSeconds` (60), `maxTriggersPerUser` (20), `maxRunsPerUserPerDay` (50). Metrics: `app.mail_triggers.polls`, `.matches`, `.runs_started`, `.skips` (by reason) and `.lag` (seconds from the message to the run).
 
 ### Rotate the provider's app secret
+
+**The Microsoft app signs in with a certificate** (E39.14)? Then there is no secret to rotate: on the Microsoft card press **Replace the certificate**, upload the new one in Entra, press **Start using it**, and remove the old one in Entra ([../microsoft-entra.md](../microsoft-entra.md#keep-it-running)). It is valid for one year; Doctor warns 30 days before. If its key may have leaked, do this at once.
 
 The client id and secret of the Google and Microsoft apps are the **deployment's** (the administrator registered them: [../connections.md](../connections.md#administrator-setup-bring-your-own-app)). The secret expires (Microsoft: at most 24 months, **note the date when you create it**) or leaks, and then every connection of that provider stops refreshing at the same moment. Rotating it keeps the **same client id**, so owners **do not** have to reconnect.
 

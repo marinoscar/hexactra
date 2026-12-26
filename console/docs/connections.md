@@ -145,33 +145,11 @@ Everything on Hexactra's side is on one card: **Administration → Setup → Goo
 
 #### For a company on Microsoft Entra ID (formerly Azure Active Directory) (E39.14, #1638)
 
-One organization can connect: people sign in with their work account, under the company's own multi-factor and Conditional Access rules, and Hexactra reaches only what each person can reach.
-
-1. In the Microsoft Entra admin center open **App registrations, New registration**. For **Supported account types** choose **Accounts in this organizational directory only**.
-2. Platform **Web**, with the redirect URI copied from the card (`<console base>/api/connections/callback/microsoft`, https).
-3. **API permissions, Microsoft Graph, Delegated** (never Application): `offline_access`, `openid`, `email`, `profile`, `User.Read`, and those of the capabilities people will use, from the table below.
-4. On the card: paste the **application (client) ID**, choose **One organization** and type the company's domain or its directory (tenant) ID. Save. A domain is looked up at Microsoft and saved as its tenant ID.
-5. Give the app a credential, one of:
-   - **a certificate** (recommended; many companies do not allow client secrets): **Generate a certificate**, **Download certificate**, upload it in Entra under **Certificates & secrets, Certificates**, then **Start using it**. Hexactra asks Microsoft first and changes nothing if the certificate is not accepted yet;
-   - **a client secret**: create it in Entra, paste its value on the card.
-6. **Approve for the organization** opens Microsoft's approval page for an Entra administrator. If that is somebody else, **Copy the approval link** and send it; they need no Hexactra account.
-7. Optional, in Entra: **Enterprise applications, Properties, Assignment required** limits who may connect.
-8. Switch Microsoft on, save, and press **Test app setup**.
-
-![The Microsoft card set up for one organization: the checklist, who may connect, a new certificate waiting to be uploaded, and the approval buttons](images/connections-microsoft-company-desktop-dark.png)
-
-What to know:
-
-- **Another organization's account is refused** (`wrong_tenant`), by the tenant in the sign-in Microsoft returns, not by the address typed.
-- **Changing the organization blocks accounts of the previous one** at their next use (`TENANT_NOT_ALLOWED`). Their sign-ins are kept, so correcting a mistyped tenant brings them back.
-- **The certificate is valid for one year.** Diagnostics (Doctor) warns 30 days before and fails once it expired. To replace it, generate a new one and repeat step 5: the old one works until the new one is accepted. Using a certificate deletes the client secret, and saving a client secret deletes the certificate in use.
-- **What a person sees when Entra says no** has its own message: an administrator must approve (with the link to send), a company rule blocked the sign-in (Conditional Access), or the person is not assigned to the app.
-
-Not supported: the national clouds (US Government GCC High and DoD, China), application (tenant-wide) permissions, shared mailboxes, a search across SharePoint sites, and signing in to the console itself with Entra.
+**The full guide, with pictures: [microsoft-entra.md](microsoft-entra.md)** (registering the app, one organization, certificate or client secret, approval, what people see, rotation, what is not supported). In short: a single-tenant app registration with delegated permissions, **One organization** on the card, a certificate generated there, and one approval by an Entra administrator. Accounts of any other tenant are refused.
 
 #### For any Microsoft account
 
-The same steps, with two differences: in step 1 choose **Accounts in any organizational directory and personal Microsoft accounts**, and in step 4 choose **Any Microsoft account** (saved as `common`), **Any work or school account** (`organizations`) or **Personal accounts only** (`consumers`). A certificate needs one organization, so use a client secret. Note its expiry date (at most 24 months): when it expires, every connection stops refreshing at the same moment. A deployment set up before E39.14 keeps its setting.
+The same steps as [the company guide](microsoft-entra.md#set-it-up), with two differences: in step 1 choose **Accounts in any organizational directory and personal Microsoft accounts**, and in step 4 choose **Any Microsoft account** (saved as `common`), **Any work or school account** (`organizations`) or **Personal accounts only** (`consumers`). A certificate needs one organization, so use a client secret. Note its expiry date (at most 24 months): when it expires, every connection stops refreshing at the same moment. A deployment set up before E39.14 keeps its setting.
 
 What the console asks for, per capability (and the plain-words consent the owner reads):
 
@@ -240,8 +218,6 @@ A work or school account of another organization may be blocked from consenting 
 - the redirect carries `connect=admin_consent_required` (not `denied`); the web page says an administrator must approve and that the link is on the connections page;
 - `GET /api/connections/providers` returns `adminConsentUrl` for Microsoft: the address an administrator of the owner's organization opens to approve the app for everyone (`https://login.microsoftonline.com/<tenant, or organizations>/v2.0/adminconsent?client_id=…`, built from the app and nothing personal). The message on the Accounts page has a **Copy the approval link** button. The administrator comes back to the console with `connect=admin_approved` or `admin_declined`, which is a message only and changes nothing here. The owner sends it on; afterwards they connect again;
 - the typed error is `ADMIN_CONSENT_REQUIRED` (`CapabilityError`, with `details.adminConsentUrl`), and at the token endpoint it is an `OAuthClientError` with `oauthError: 'admin_consent_required'`. No text from Microsoft is shown.
-
-![The Accounts and tools page after an organization blocked the app: the message and the Copy the approval link button](images/connections-approval-needed-desktop-dark.png)
 
 An owner who clicked "Cancel" gets `denied` as before.
 
@@ -983,7 +959,7 @@ None of this was observed on a real account, and the pages that would settle it 
 9. The form of Graph's next links (`/users('<id>')/`, `/drives/<id>/`, `mailFolders('<id>')` are read back as the user's own `/me/...` path; a form not listed there would make a page token fail with `INVALID_INPUT`).
 10. File transfer (E57.19): that `/me/drive/items/{id}/content` answers a 302 to a pre-authenticated https address that needs no token (a 200 with the bytes is accepted too), on work and personal accounts, and a 500 MB download end to end.
 11. Saving a stored file (E57.20): `createUploadSession` under a path with rename on conflict, 10 MiB parts to the `uploadUrl` without the token, 202 with `nextExpectedRanges`, the status by GET and the cancel by DELETE, a 416 for a range already taken, on work and personal accounts, and a 300 to 500 MB upload end to end.
-12. One company on Entra ID (E39.14), tested against the fake only: that Entra accepts the certificate assertion (`PS256`, `x5t#S256`) and answers a client-credentials request for an app that has no application permission; the tenant lookup of a domain through its discovery document; the approval page's redirect (`admin_consent`, `tenant`, `state`); and the `AADSTS` codes read as a company rule, a missing assignment or a wrong tenant.
+12. One company on Entra ID (E39.14), tested against the fake only (the lookup of a domain's tenant was checked against Microsoft's real servers): that Entra accepts the certificate assertion (`PS256`, `x5t#S256`) and answers a client-credentials request for an app that has no application permission; the approval page's redirect (`admin_consent`, `tenant`, `state`); and the `AADSTS` codes read as a company rule, a missing assignment or a wrong tenant.
 
 Also for sender verification at Microsoft: Exchange Online often writes its own `Authentication-Results` header with no server name at all; the adapter reads a header in that form as Microsoft's, which is safe only because Microsoft prepends its own and only the topmost counts (an argument, not an observation). The well-known folder ids `INBOX` and `ARCHIVE` are neutral ids the adapter maps to Graph's aliases; a trigger's default inbox search depends on that mapping.
 
