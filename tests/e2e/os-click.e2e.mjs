@@ -18,6 +18,14 @@
 //   8  a screen scale of 1.5 (`--force-device-scale-factor=1.5`, devicePixelRatio 1.5)
 //   9  the same with the layout shift of row 5
 //
+// And a code split into six one-digit boxes (E61.21, #1640; owner run `70ae9144`: only the first digit was typed), every digit by the
+// node's keyboard:
+//
+//   10  the page moves the focus to the next box by itself, then the button is clicked
+//   11  the page never moves the focus
+//   12  the page submits by itself on the last digit and takes the boxes away
+//   13  aimed at a middle box, with Enter
+//
 //   test -> hexactra-control -> hexactra-agent (xdotool) -> native host -> Hexactra extension -> fixture page
 //
 // Never headless: the Chromium here has a window on the display the test runs under (`xvfb-run -a` in CI).
@@ -207,6 +215,50 @@ try {
     // The click reached the button inside the shadow root (the page sees it on its host).
     assert.ok(['SPAN', 'BUTTON'].includes(p.clicks.find((c) => c.on === 'enterCodeSendButton')?.inner), JSON.stringify(p.clicks));
     return describe(p);
+  });
+
+  const typeBoxes = async (t, extra = {}) => {
+    const typed = await h.act(t.s, { type: 'type', selector: '#codeValue', text: CODE, sensitive: true, expect_origin: h.site, tab_id: t.tab, ...extra }, 90_000);
+    assert.equal(typed.method, 'os', JSON.stringify(typed));
+    assert.equal(typed.os_fallback, undefined, JSON.stringify(typed));
+    assert.ok(!JSON.stringify(typed).includes(CODE));
+    // What the page took, and that no box was filled by script.
+    const p = JSON.parse(await h.evaluate(t.s, `JSON.stringify({ right: (window.__code ?? code()) === ${JSON.stringify(CODE)}, untrusted: window.__untrusted, state: document.getElementById('state').textContent })`, t.tab));
+    assert.equal(p.right, true, 'the boxes do not hold the code');
+    assert.equal(p.untrusted, 0);
+    return { typed, state: p.state };
+  };
+  await row(10, 'a code split into boxes; the page moves the focus', async () => {
+    const t = await codePage(node, '?boxes=auto');
+    const { typed } = await typeBoxes(t);
+    assert.deepEqual([typed.boxes, typed.filled], [6, 6]);
+    await clickSubmit(t);
+    assertClicked(await seen(t));
+    await h.endSession(t.s);
+    return `${typed.filled} of ${typed.boxes} boxes`;
+  });
+  await row(11, 'a code split into boxes; the page never moves the focus', async () => {
+    const t = await codePage(node, '?boxes=still');
+    const { typed } = await typeBoxes(t);
+    assert.deepEqual([typed.boxes, typed.filled], [6, 6]);
+    await h.endSession(t.s);
+    return `${typed.filled} of ${typed.boxes} boxes`;
+  });
+  await row(12, 'a code split into boxes; the page submits by itself', async () => {
+    const t = await codePage(node, '?boxes=submit');
+    const { typed, state } = await typeBoxes(t, { submit: true });
+    assert.equal(typed.gone, true);
+    assert.equal(state, 'code sent: 6 digits');
+    await h.endSession(t.s);
+    return state;
+  });
+  await row(13, 'a code split into boxes; aimed at a middle box, with Enter', async () => {
+    const t = await codePage(node, '?boxes=auto');
+    const { typed, state } = await typeBoxes(t, { selector: '#codeValue3', submit: true });
+    assert.equal(typed.submitted, 'os');
+    assert.equal(state, 'code sent: 6 digits');
+    await h.endSession(t.s);
+    return state;
   });
 
   await node.stop();

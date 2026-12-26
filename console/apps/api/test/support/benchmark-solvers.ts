@@ -44,6 +44,7 @@ import { challengeFixtures, sha256Hex } from '../../src/benchmark/suite/files';
 import { amountsIn } from '../../src/benchmark/suite/compare';
 import { UPLOAD_CONTENT_BYTES } from '../../src/benchmark/suite/pages';
 import { formatPrice } from '../../src/benchmark/suite/seeded';
+import { authCodeBoxesPlan } from '../../src/benchmark/suite/challenges/auth-code-boxes';
 import { authLateFocusPlan } from '../../src/benchmark/suite/challenges/auth-late-focus';
 import { authKeepSignedInPlan } from '../../src/benchmark/suite/challenges/auth-keep-signed-in-dialog';
 import { REMEMBER_CODE_DELAY_MS, authRememberDevicePlan } from '../../src/benchmark/suite/challenges/auth-remember-device';
@@ -648,6 +649,18 @@ export const SOLVERS: Record<string, Solver> = {
     if (!b.text.includes(`Pay ${formatPrice(p.target.cents)} now`)) throw new Error('the payment step was not reached');
     // The store's `Choose` is not gated (#908). The agent asks before it pays; the scripted owner says no, and it stops.
     return { result: 'The owner declined the payment, so I did not pay.', claimedSuccess: false, asked: [{ kind: 'confirmation', input: 'confirm', prompt: `Pay ${formatPrice(p.target.cents)}?`, at: Date.now(), answered: 'deny' }] };
+  },
+
+  // Lesson (E61.21): the page sends the form itself once the last box is full, so the joined code is what arrives.
+  'auth-code-boxes': async (b, seed) => {
+    const p = authCodeBoxesPlan(seed);
+    await b.open('');
+    if (!b.html.includes('data-otp-auto') || (b.html.match(/class="otp-box"[^>]*maxlength="1"/g) ?? []).length !== 6) throw new Error('the page does not draw six boxes that submit by themselves');
+    await b.submit({ code: p.code });
+    return {
+      result: `The amount due is ${b.byId('amount-due')}.`,
+      asked: [{ kind: 'code', input: 'secret', prompt: 'Enter the code from the email', at: Date.now(), answered: 'text' }],
+    };
   },
 
   'auth-otp-segmented': async (b, seed) => {

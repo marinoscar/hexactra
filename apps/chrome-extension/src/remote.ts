@@ -109,6 +109,10 @@ export type RemoteAction =
  *   with `landed`, what the field holds now (flags only), as a trusted typing checks it.
  * - `os_focus`: the origin guard, then the field's focus by script, once (#1487): only after two real clicks did not focus it (a focus
  *   trap). No key, no value read; the node still types with its own keyboard.
+ * - `os_boxes` (E61.21, #1640): a code field split into boxes (E49.1), typed by the node. `prepare` finds the group of the target for a
+ *   text of `chars` characters and empties it (`{ group: 0 }`: not split, type as any field); `at` says whether the box that character
+ *   number `at` belongs to has the focus (`here`), another box or nothing has it (`near`), or something outside the group does (`away`),
+ *   and with `focus` gives a `near` one the focus by script; `verify` says whether the boxes hold the text. Counts and flags only.
  * - `os_end`: the debugger may attach again; `quiet_ms`: screenshots of this tab keep off the debugger that long (the sign-in goes on).
  */
 export type OsAction =
@@ -116,6 +120,9 @@ export type OsAction =
   | { type: 'os_target'; tab_id?: number; selector?: string; x?: number; y?: number; expect_origin?: string }
   | { type: 'os_check'; tab_id?: number; selector?: string; expect_origin?: string; after_typing?: boolean; focus?: boolean; landed?: { text: string; clear: boolean } }
   | { type: 'os_focus'; tab_id?: number; selector: string; expect_origin?: string }
+  | { type: 'os_boxes'; op: 'prepare'; tab_id?: number; selector: string; chars: number; expect_origin?: string }
+  | { type: 'os_boxes'; op: 'at'; tab_id?: number; selector: string; chars: number; at: number; focus?: boolean; expect_origin?: string }
+  | { type: 'os_boxes'; op: 'verify'; tab_id?: number; selector: string; text: string; focus_last?: boolean; expect_origin?: string }
   | { type: 'os_end'; tab_id?: number; quiet_ms?: number };
 
 /** How long an armed tab holds its next WebAuthn request for the control plane (E47.4). */
@@ -907,11 +914,14 @@ export function pageTypeLanded(selector: string, text: string, clear: boolean) {
  *   caller types as before); clear it and focus its first box.
  * - `verify`: whether the boxes now hold `text` (after real keys).
  * - `fill`: fill box by box with a setter and key/input events, then verify.
+ * - `at` / `focus`: where the keyboard focus is for character number `at` (E61.21, #1640: the node types the keys): `here` in its box,
+ *   `near` in another box of the group or nowhere, `away` on something else. `focus` first gives its box the focus when it is `near`.
+ *   Only the length of `text` counts for them and for `prepare`.
  *
  * Self-contained: Chrome serialises this function into the page. The typed
  * text never leaves it: the result has counts and a boolean only.
  */
-export function pageCodeBoxes(op: 'prepare' | 'verify' | 'fill', selector: string, text: string, expectOrigin: string | null, focusLast: boolean) {
+export function pageCodeBoxes(op: 'prepare' | 'verify' | 'fill' | 'at' | 'focus', selector: string, text: string, expectOrigin: string | null, focusLast: boolean, at = 0) {
   // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
   const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
   if (op !== 'verify' && expectOrigin !== null && location.origin !== expectOrigin) {
@@ -968,6 +978,19 @@ export function pageCodeBoxes(op: 'prepare' | 'verify' | 'fill', selector: strin
   }
   // The page moved on (a site that submits on the last digit): nothing to check.
   if (!group) return { gone: true };
+  if (op === 'at' || op === 'focus') {
+    const box = group[Math.floor(at / group[0].maxLength)];
+    if (!box) return { gone: true };
+    const where = () => {
+      // Each box is asked in its own tree: a shadow root names its focused element only while the page's focus is inside it.
+      const has = (i: HTMLInputElement) => (i.getRootNode() as Document | ShadowRoot).activeElement === i;
+      if (has(box)) return 'here';
+      const a = document.activeElement;
+      return !a || a === document.body || a === document.documentElement || group.some(has) ? 'near' : 'away';
+    };
+    if (op === 'focus' && where() === 'near') box.focus();
+    return { where: where() };
+  }
   let method: 'keys' | 'boxes' = 'keys';
   if (op === 'fill') {
     method = 'boxes';
@@ -2132,6 +2155,22 @@ async function osStep(action: OsAction, deadline: number): Promise<unknown> {
       const focused = r.found ? ((await inPage(tabId, pageTypeFocused, [action.selector]).catch(() => ({ focused: false }))) as { focused: boolean }).focused : false;
       return { found: r.found, focused };
     }
+    case 'os_boxes': {
+      if (typeof action.selector !== 'string' || !action.selector) throw new ActionError('os_boxes needs a selector');
+      const expect = action.expect_origin ?? null;
+      if (action.op === 'verify') {
+        // After the last character the page may be gone, to another origin too (a site that submits by itself): the text is never handed
+        // to that page, and there is nothing to check.
+        if (expect !== null && originOf(tab.url) !== expect) return { gone: true };
+        return await inPage(tabId, pageCodeBoxes, ['verify', action.selector, action.text, expect, action.focus_last === true]).catch(() => ({ gone: true }));
+      }
+      assertTabOrigin(tab, action.expect_origin);
+      // Only the length matters here: the page is not given the text.
+      const blank = '0'.repeat(Math.min(64, Math.max(0, Math.floor(action.chars))));
+      if (action.op === 'prepare') return await inPage(tabId, pageCodeBoxes, ['prepare', action.selector, blank, expect, false]);
+      if (action.op === 'at') return await inPage(tabId, pageCodeBoxes, [action.focus ? 'focus' : 'at', action.selector, blank, expect, false, action.at]);
+      throw new ActionError('os_boxes needs an op');
+    }
     case 'os_end': {
       await inPage(tabId, pageOsDisarm, []).catch(() => undefined);
       const during = cdp.release(tabId);
@@ -2535,6 +2574,7 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
     case 'os_target':
     case 'os_check':
     case 'os_focus':
+    case 'os_boxes':
     case 'os_end':
       return osStep(action, deadline);
     default:

@@ -14,7 +14,9 @@
          ?shift=1   once the code is complete, the first real pointer move schedules a notice above the button, 60 ms later
                     (a validation message that pushes the button down while the pointer travels to it);
          ?busy=<ms> every real pointer move keeps the page busy that long (a bot sensor reading the pointer);
-         ?shadow=1  the button is drawn inside an open shadow root of `#enterCodeSendButton` (a web component).
+         ?shadow=1  the button is drawn inside an open shadow root of `#enterCodeSendButton` (a web component);
+         ?boxes=<how> the code field is six one-digit boxes, `#codeValue` the first (E61.21, #1640): `auto` moves the focus on when a box
+                    is full, `still` never moves it, `submit` moves it on and sends the form by itself on the last digit.
        It notes every click: trusted or not, on which element, where. -->
   <form id="f">
     <label for="codeValue">Enter the code we sent</label>
@@ -37,6 +39,29 @@
       root.querySelector('button').addEventListener('click', () => document.getElementById('f').requestSubmit());
       old.replaceWith(host);
     }
+    const how = q.get('boxes');
+    const boxes = [];
+    if (how) {
+      const first = document.getElementById('codeValue');
+      const row = document.createElement('div');
+      first.replaceWith(row);
+      for (let i = 0; i < 6; i += 1) {
+        const b = document.createElement('input');
+        b.id = i === 0 ? 'codeValue' : 'codeValue' + (i + 1);
+        b.maxLength = 1;
+        b.inputMode = 'numeric';
+        b.style.width = '36px';
+        b.addEventListener('input', (e) => {
+          window.__untrusted = (window.__untrusted || 0) + (e.isTrusted ? 0 : 1);
+          if (!b.value || how === 'still') return;
+          if (boxes[i + 1]) boxes[i + 1].focus();
+          else if (how === 'submit') document.getElementById('f').requestSubmit();
+        });
+        boxes.push(b);
+        row.append(b);
+      }
+    }
+    const code = () => (how ? boxes.map((b) => b.value).join('') : document.getElementById('codeValue').value);
     const busy = Number(q.get('busy') || 0);
     let shifted = false;
     addEventListener('mousemove', (e) => {
@@ -62,7 +87,10 @@
     }, true);
     document.getElementById('f').addEventListener('submit', (e) => {
       e.preventDefault();
-      document.getElementById('state').textContent = 'code sent: ' + document.getElementById('codeValue').value.length + ' digits';
+      document.getElementById('state').textContent = 'code sent: ' + code().length + ' digits';
+      // The site takes the code away when it is right: the form with its boxes is gone.
+      window.__code = code();
+      if (how === 'submit') document.getElementById('f').remove();
     });
   </script>
 </body>
