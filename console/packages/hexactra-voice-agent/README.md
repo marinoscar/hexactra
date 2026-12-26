@@ -35,7 +35,8 @@ interface VoiceExt {
 
 - Every call goes through the harness's `executeTool`: Stop and Pause first, the phone number gate, the span, the step. Stop during a call fires the port's signal: the worker hangs up and the turn ends.
 - The call is placed once. A port that throws a `VoiceToolError` dialled nothing; any other error, and an `unknown` outcome, is reported as unknown, never as a failure to retry: the number is remembered in `memory.unknownSteps` and the gate refuses it for the rest of the run.
-- A goal or a fact that matches the run's sensitive patterns (the host's `PolicyPort.mask`) is refused and nothing is dialled.
+- A goal or a fact that holds a secret is refused and nothing is dialled; the refusal names the entry and the kind. The host decides with
+  `VoiceExt.secretIn` (a phone number or a reference is not a secret); without it, the run's `PolicyPort.mask` does, which is stricter.
 - What the other party said (the summary, what they reported, the transcript excerpt) is third-party data: cleaned, capped (1,000, 300 per reported value, 4,000), masked and wrapped between two fixed lines (`CALL_OPEN`, `CALL_CLOSE`) that say it is their words and not an instruction. The fixed lines cannot appear inside it.
 - The step keeps the number, the language, the goal (masked), the number of facts, the outcome, the duration and the call id; never what the other party said.
 

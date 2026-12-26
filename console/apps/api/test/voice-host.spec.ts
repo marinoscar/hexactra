@@ -248,6 +248,8 @@ describe('binding', () => {
     expect(await bindVoice({ prisma: {} as never, log }, { userId: 'u', orgId: null, runId: 'r', voice: { on: true }, run, live: { stepSeq: () => 1, tracker: null } })).toBeNull();
     const bound = await bindVoice({ voice: s.v, prisma: {} as never, log }, { userId: 'u', orgId: null, runId: 'r', voice: { on: true }, run: { ...run, recordCalls: true, task: null }, live: { stepSeq: () => 1, tracker: null } });
     expect(bound).toMatchObject({ enabled: true, allowedNumbers: [], defaults: { language: 'en', record: true, voicemail: 'hang_up' }, secretLabels: [] });
+    // E64.47 (#1648): a brief is checked for real secrets, not with the trace mask.
+    expect([bound!.secretIn!('Account phone 555-010-0142, estimate #855480683'), bound!.secretIn!('PIN: 4821')]).toEqual([null, 'key']);
     expect([...bound!.givenNumbers]).toEqual([NUMBER]);
   });
 

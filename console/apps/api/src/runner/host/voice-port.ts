@@ -24,6 +24,7 @@
 import { extractGivenNumbers, VoiceToolError, type CallBrief, type CallOutcome, type CallResult, type VoiceExt, type VoicePort } from '@marinoscar/hexactra-voice-agent';
 import type { BudgetTracker } from '@marinoscar/hexactra-agent';
 
+import { briefSecretIn } from '../../voice/brief-secrets';
 import { callNumberHash } from '../../voice/calls/call-number';
 import type { CallBrief as EngineBrief, CallHandle } from '../../voice/engine/call-engine-provider';
 import type { CallSpeaker } from '../../voice/voice.events';
@@ -139,6 +140,8 @@ export async function bindVoice(d: Pick<HostDeps, 'voice' | 'prisma' | 'log' | '
       defaults: { language: u.language, onOutOfBrief: u.onOutOfBrief, voicemail: 'hang_up', record: s.run.recordCalls === true },
       // The labels of the saved values a call may send as keypad tones (E64.11): labels only, never a value.
       secretLabels: [...secretItems.keys()],
+      // What a brief may not hold (E64.47, #1648): real secrets only. The owner's phone number or a reference number is what a call needs.
+      secretIn: briefSecretIn,
       // A number is remembered by the call row's keyed hash, never stored (E64.24, #1576): the unknown-outcome rule and the intent step use it.
       numberKey: (e164) => callNumberHash(e164),
     };

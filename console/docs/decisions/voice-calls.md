@@ -150,7 +150,7 @@ The runner sends the worker a **brief**: everything the call may use, fixed befo
 | `record` | boolean | The run's `recordCalls` (E64.16 #1519, E64.19 #1522) |
 | `secretLabels` | string[] | Labels of the saved identity details and logins the task allows; labels only (E64.11, #1514) |
 
-A brief never holds a secret's value. The result is `CallResult` (`callId`, `outcome` one of `completed`, `no_answer`, `busy`, `voicemail`, `failed`, `transferred`, `stopped`, `unknown`, `summary`, `reported`, `durationS`, a masked `transcriptExcerpt`); it reaches the model as data, quoted between fixed lines (E64.5, #1508).
+A brief never holds a secret's value: the host's own check (`voice/brief-secrets.ts`, #1648), not the trace mask, which also hides the phone and reference numbers a call needs. The result is `CallResult` (`callId`, `outcome` one of `completed`, `no_answer`, `busy`, `voicemail`, `failed`, `transferred`, `stopped`, `unknown`, `summary`, `reported`, `durationS`, a masked `transcriptExcerpt`); it reaches the model as data, quoted between fixed lines (E64.5, #1508).
 
 **Limits before dialling.** [decided] A person on the phone will not wait for an inbox question. The agent puts what it may accept into the goal and facts before it dials. On the call, a decision the goal and facts do not cover is a transfer to the owner (default) or "I'll call back" (`onOutOfBrief`); the agent never guesses a date, a price or a commitment (E64.12, #1515). The phone family's how-to says so (E64.5, #1508).
 

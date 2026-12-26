@@ -46,5 +46,19 @@ export async function placeCall(ctx: VoiceContext, port: VoicePort, brief: CallB
   }
 }
 
-/** The run's sensitive patterns (the host's `PolicyPort.mask`): true when `text` holds one. */
-export const holdsSecret = (ctx: VoiceContext, text: string): boolean => ctx.ports.policy.mask(text) !== text;
+/** The kind of secret `text` holds, or null: the host's brief check (`VoiceExt.secretIn`), else the run's mask. Never the text. */
+export function secretKindIn(ctx: VoiceContext, text: string): string | null {
+  const check = ctx.ext.voice?.secretIn;
+  if (check) return check(text);
+  return ctx.ports.policy.mask(text) !== text ? 'secret' : null;
+}
+
+/** The first entry of a brief that holds a secret: where it is (`the goal`, `fact 3`) and its kind; null when the call may be placed. */
+export function briefSecret(ctx: VoiceContext, goal: string, facts: readonly string[]): { where: string; kind: string } | null {
+  const entries = [{ where: 'the goal', text: goal }, ...facts.map((text, i) => ({ where: `fact ${i + 1}`, text }))];
+  for (const { where, text } of entries) {
+    const kind = secretKindIn(ctx, text);
+    if (kind) return { where, kind };
+  }
+  return null;
+}

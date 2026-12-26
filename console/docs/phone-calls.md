@@ -171,6 +171,11 @@ Your text is used for calls in both languages; the agent speaks the call's langu
 shipped text. The agent says that it is an AI only when asked, or when your text or the goal tells it to; some states require it
 ([Legal notes](#legal-notes-not-legal-advice)).
 
+**What a call may be told.** The agent may give the other party ordinary details: your name, phone number, email, address, and an order,
+estimate, tracking or customer account number (#1648). Put them in the goal; the voice agent knows nothing else. A call is refused, and
+nothing is dialled, when its brief holds a password, a PIN or a code, a token, a link with a query, a card, IBAN, routing, bank account or
+Social Security number. The refusal says which entry and what kind. Those go by [saved value](#saved-values-on-the-keypad), on the keypad.
+
 Put **the call's purpose and limits in the goal**, not in the instructions: "Ask to move my appointment to any weekday afternoon next
 week; do not accept a fee." The instructions are for how, the goal for what.
 

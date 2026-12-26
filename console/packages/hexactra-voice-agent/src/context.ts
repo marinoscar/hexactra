@@ -36,6 +36,11 @@ export interface VoiceExt {
   /** The labels of saved secrets the worker may send as keypad tones (E64.11). Labels only: never a value. */
   secretLabels: readonly string[];
   /**
+   * The kind of secret a brief's goal or fact holds (`BRIEF_SECRET_KINDS`), or null (E64.47, #1648). Never the text. A phone number, an email,
+   * an address or a reference number is not a secret: a call needs them. Absent: the run's mask, stricter (it also refuses those).
+   */
+  secretIn?: (text: string) => string | null;
+  /**
    * The keyed hash a run remembers a number by (E64.24, #1576): the unknown-outcome rule compares numbers by it, and it is what an intent
    * step's gate target and a redial question hold, never the number. The host binds the call row's own hash (`callNumberHash`). Absent: the
    * masked number, stricter (two numbers with the same last 4 digits count as one).
