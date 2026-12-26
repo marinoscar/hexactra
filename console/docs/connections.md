@@ -158,6 +158,8 @@ One organization can connect: people sign in with their work account, under the 
 7. Optional, in Entra: **Enterprise applications, Properties, Assignment required** limits who may connect.
 8. Switch Microsoft on, save, and press **Test app setup**.
 
+![The Microsoft card set up for one organization: the checklist, who may connect, a new certificate waiting to be uploaded, and the approval buttons](images/connections-microsoft-company-desktop-dark.png)
+
 What to know:
 
 - **Another organization's account is refused** (`wrong_tenant`), by the tenant in the sign-in Microsoft returns, not by the address typed.
@@ -238,6 +240,8 @@ A work or school account of another organization may be blocked from consenting 
 - the redirect carries `connect=admin_consent_required` (not `denied`); the web page says an administrator must approve and that the link is on the connections page;
 - `GET /api/connections/providers` returns `adminConsentUrl` for Microsoft: the address an administrator of the owner's organization opens to approve the app for everyone (`https://login.microsoftonline.com/<tenant, or organizations>/v2.0/adminconsent?client_id=…`, built from the app and nothing personal). The message on the Accounts page has a **Copy the approval link** button. The administrator comes back to the console with `connect=admin_approved` or `admin_declined`, which is a message only and changes nothing here. The owner sends it on; afterwards they connect again;
 - the typed error is `ADMIN_CONSENT_REQUIRED` (`CapabilityError`, with `details.adminConsentUrl`), and at the token endpoint it is an `OAuthClientError` with `oauthError: 'admin_consent_required'`. No text from Microsoft is shown.
+
+![The Accounts and tools page after an organization blocked the app: the message and the Copy the approval link button](images/connections-approval-needed-desktop-dark.png)
 
 An owner who clicked "Cancel" gets `denied` as before.
 

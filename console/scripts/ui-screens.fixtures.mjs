@@ -569,11 +569,22 @@ const mcpCatalog = {
 };
 const connectionProviders = [
   { provider: 'google', displayName: 'Google', ready: true, reason: null, accountTypes: [{ id: 'personal', label: 'Personal Gmail account', supported: true, note: 'Works while the Google project is published; in testing mode Google ends the sign-in after about a week.' }, { id: 'workspace', label: 'Google Workspace account', supported: true, note: "Your organization's administrator may have to allow the app first." }] },
-  { provider: 'microsoft', displayName: 'Microsoft', ready: true, reason: null, accountTypes: [{ id: 'personal', label: 'Personal Microsoft account', supported: true, note: 'Outlook.com, Hotmail and Live accounts.' }, { id: 'work', label: 'Work or school account', supported: true, note: "Your organization's administrator may have to approve the app." }] },
+  { provider: 'microsoft', displayName: 'Microsoft', ready: true, reason: null, accountTypes: [{ id: 'personal', label: 'Personal Microsoft account', supported: true, note: 'Outlook.com, Hotmail and Live accounts.' }, { id: 'work', label: 'Work or school account', supported: true, note: "Your organization's administrator may have to approve the app." }], adminConsentUrl: 'https://login.example.test/approve' },
 ];
+/** The Microsoft checklist as the server sends it (`PROVIDER_INFO`, apps/api/src/connections/provider-info.ts). */
+const microsoftSteps = [
+    'In the Microsoft Entra admin center (entra.microsoft.com, formerly Azure Active Directory), open App registrations, New registration. For a company, choose "Accounts in this organizational directory only"; to let any Microsoft account connect, choose "Accounts in any organizational directory and personal Microsoft accounts".',
+    'Add the redirect address shown on this page as a Web redirect URI.',
+    'Under API permissions, add these Microsoft Graph permissions, all of the type Delegated: offline_access, openid, email, profile, User.Read, Mail.Read, Mail.Send, Mail.ReadWrite, Calendars.Read, Calendars.ReadWrite, Files.Read, Files.ReadWrite, Contacts.Read. Leave out those your people will not use. Do not add application permissions: Hexactra reaches only what each signed-in person can reach.',
+    'Copy the application (client) id here, choose who may connect (for a company: its domain or its directory (tenant) id) and save.',
+    'Give the app a credential: a certificate generated on this page (recommended for a company), or a client secret (copy its value; it is shown once). Sign-ins stop refreshing when either expires.',
+    'Approve the app for the organization with the button on this page, or send the link to your Entra administrator. Without it, people may see "Need admin approval".',
+    'Optional: in Enterprise applications, Properties, set "Assignment required" to limit who may connect, and check that your Conditional Access rules let this app sign in.',
+    'Switch Microsoft on, save, and press Test app setup.',
+  ];
 const adminConnectionApps = [
   { provider: 'google', displayName: 'Google', enabled: true, clientId: 'example-google-client.apps.example.test', hasClientSecret: true, tenant: null, installed: true, redirectUri: 'https://console.example.test/api/connections/callback/google', setupSteps: ['In the Google Cloud console, create a project and enable the Gmail, Calendar, Docs, Sheets and Drive APIs.', 'Configure and publish the OAuth consent screen.', 'Create an OAuth client of type Web application and add the redirect URI shown on this page.', 'Paste the client id and secret here and switch Google on.'], accountTypes: [] },
-  { provider: 'microsoft', displayName: 'Microsoft', enabled: true, clientId: '11111111-2222-4333-8444-555555555555', hasClientSecret: true, tenant: 'aaaaaaaa-0000-4000-8000-000000000001', certificate: { active: null, next: { thumbprint: 'A1B2C3D4E5F60718293A4B5C6D7E8F9001122334', expiresAt: iso(365 * 86_400_000), pem: 'PEM' } }, adminConsentUrl: 'https://login.example.test/approve', orgApprovalUrl: 'https://login.example.test/approve', installed: true, redirectUri: 'https://console.example.test/api/connections/callback/microsoft', setupSteps: ['In the Microsoft Entra admin center, register an application.', 'Add the redirect URI shown on this page as a Web redirect URI.', 'Create a client secret.', 'Paste the application id and secret here, set the tenant and switch Microsoft on.'], accountTypes: [] },
+  { provider: 'microsoft', displayName: 'Microsoft', enabled: true, clientId: '11111111-2222-4333-8444-555555555555', hasClientSecret: true, tenant: 'aaaaaaaa-0000-4000-8000-000000000001', certificate: { active: null, next: { thumbprint: 'A1B2C3D4E5F60718293A4B5C6D7E8F9001122334', expiresAt: iso(365 * 86_400_000), pem: 'PEM' } }, adminConsentUrl: 'https://login.example.test/approve', orgApprovalUrl: 'https://login.example.test/approve', installed: true, redirectUri: 'https://console.example.test/api/connections/callback/microsoft', setupSteps: microsoftSteps, accountTypes: [] },
 ];
 
 /** Secrets (#593): the provider card in each state; the page's own address says which (`?state=`). */
@@ -900,7 +911,9 @@ export const RESPONSES = {
   // Secrets (#593).
   'GET /connections': connectionsList,
   'GET /connections/providers': connectionProviders,
-  'GET /connections/admin/apps': adminConnectionApps,
+  // E39.14: a new certificate waits; with `?state=certificate` on the page it is in use and there is no client secret.
+  'GET /connections/admin/apps': (_url, _body, referer) =>
+    stateOf(referer) !== 'certificate' ? adminConnectionApps : adminConnectionApps.map((a) => (a.certificate ? { ...a, hasClientSecret: false, certificate: { active: a.certificate.next, next: null } } : a)),
   'GET /connections/mcp/status': { enabled: true, restricted: false },
   'GET /connections/admin/mcp': { enabled: true, allowedHosts: ['*.example.test'], blockedHosts: ['blocked.example.test'] },
   'GET /connections/c0000000-0000-4000-8000-0000000000a1/tools': mcpCatalog,
