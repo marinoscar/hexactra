@@ -7343,6 +7343,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connections/admin/apps/microsoft/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate a certificate for the Microsoft app
+         * @description Makes a key and a self-signed certificate valid for one year. The private key stays encrypted on the server and is never returned; `certificate.next.pem` is the public part to upload to the app registration. What the app signs in with now does not change until the new certificate is activated. Generating again replaces the one that waits.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        post: operations["connectionsAdmin_generateCertificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/admin/apps/microsoft/certificate/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start using the new certificate
+         * @description Asks Microsoft whether it accepts the certificate for this app and only then puts it in use, in place of the client secret (which is deleted) or the earlier certificate. Needs one organization as the tenant.
+         *
+         *     **Requires:** authentication, plus permission `system_settings:write`.
+         */
+        post: operations["connectionsAdmin_activateCertificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connections/admin/apps/{provider}/diagnose": {
         parameters: {
             query?: never;
@@ -12449,6 +12493,10 @@ export interface components {
              * @example CONNECTION_MCP_EXISTS
              * @example CONNECTION_MCP_AUTH_REQUIRED
              * @example CONNECTION_MCP_PROTOCOL
+             * @example CONNECTION_TENANT_NOT_FOUND
+             * @example CONNECTION_TENANT_REQUIRED
+             * @example CONNECTION_CERTIFICATE_MISSING
+             * @example CONNECTION_CERTIFICATE_REFUSED
              * @example DIAGNOSTICS_RATE_LIMITED
              * @example TRY_READ_ONLY
              * @example TRY_TOOL_OFF
@@ -22092,6 +22140,31 @@ export interface components {
             /** @description A client secret is stored (never returned). */
             hasClientSecret: boolean;
             tenant: string | null;
+            /** @description Microsoft only (E39.14). Null elsewhere. */
+            certificate: {
+                /** @description The certificate the app signs in with, instead of a client secret. */
+                active: {
+                    /** @description As the Entra admin center lists it (SHA-1, upper-case hex). */
+                    thumbprint: string;
+                    /** @description ISO 8601 timestamp */
+                    expiresAt: string;
+                    /** @description The public certificate to upload to the app registration. Never the private key. */
+                    pem: string;
+                } | null;
+                /** @description Generated and waiting: upload it, then activate it. */
+                next: {
+                    /** @description As the Entra admin center lists it (SHA-1, upper-case hex). */
+                    thumbprint: string;
+                    /** @description ISO 8601 timestamp */
+                    expiresAt: string;
+                    /** @description The public certificate to upload to the app registration. Never the private key. */
+                    pem: string;
+                } | null;
+            } | null;
+            /** @description Microsoft only: where an Entra administrator approves the app for the whole organization; it returns to the administrator page. Null until a client id is set. */
+            adminConsentUrl: string | null;
+            /** @description The same approval, as a link to send to an Entra administrator who does not use this console. */
+            orgApprovalUrl: string | null;
             /** @description Google only (E58.4): the Drive permission the consent asks for. Null elsewhere. */
             driveScope: ("narrow" | "full") | null;
             /** @description The code for this provider is installed on this deployment. */
@@ -22111,9 +22184,9 @@ export interface components {
             enabled?: boolean;
             /** @description The OAuth client id of the app you registered. `null` clears it. */
             clientId?: string | null;
-            /** @description The client secret. Write-only; omit it to keep the stored one. */
+            /** @description The client secret. Write-only; omit it to keep the stored one. Microsoft: it replaces a certificate in use. */
             clientSecret?: string;
-            /** @description Microsoft only: `common`, `organizations`, `consumers` or a tenant id. */
+            /** @description Microsoft only: `common` (any account), `organizations` (any work or school account), `consumers` (personal accounts), or one organization: its tenant id or one of its domains (saved as the tenant id; `CONNECTION_TENANT_NOT_FOUND` when Microsoft does not know it). With one organization, accounts of any other are refused and those connected before are no longer used. */
             tenant?: string;
             /**
              * @description Google only (E58.4): the Drive permission the consent asks for. `full` (default): Google's `drive` scope, the whole Drive (a restricted scope: add it on the consent screen's Data access page and put the app In production). `narrow`: `drive.file`, only files the app created or the owner picked. A connection keeps what it was granted until it is reconnected.
@@ -56731,6 +56804,8 @@ export interface operations {
                 hd?: string;
                 session_state?: string;
                 client_info?: string;
+                admin_consent?: string;
+                tenant?: string;
             };
             header?: never;
             path: {
@@ -56740,7 +56815,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Back to the page that started the connection (`/settings/connections` by default) with `connect=connected` (plus `connection=<id>` and `missing=<capabilities the provider did not grant>`), or `connect=<reason>` (`denied`, `admin_consent_required`, `expired`, `state_invalid`, `binding_invalid`, `exchange_failed`, `account_mismatch`, `nothing_granted`, ...). */
+            /** @description Back to the page that started the connection (`/settings/connections` by default) with `connect=connected` (plus `connection=<id>` and `missing=<capabilities the provider did not grant>`), or `connect=<reason>` (`denied`, `admin_consent_required`, `wrong_tenant`, `blocked_by_policy`, `not_assigned`, `expired`, `state_invalid`, `binding_invalid`, `exchange_failed`, `account_mismatch`, `nothing_granted`, ...). An Entra administrator who approved the app for the organization comes back with `admin_approved` or `admin_declined`; that changes nothing here. */
             302: {
                 headers: {
                     [name: string]: unknown;
@@ -57230,6 +57305,116 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorDto"];
                 };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    connectionsAdmin_generateCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminProviderResponseDto"][];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    connectionsAdmin_activateCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminProviderResponseDto"][];
+                    };
+                };
+            };
+            /** @description Unauthorized - Invalid or missing token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description Forbidden - Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            /** @description `CONNECTION_CERTIFICATE_REFUSED` (Microsoft does not accept it yet; nothing changed), `CONNECTION_CERTIFICATE_MISSING`, `CONNECTION_TENANT_REQUIRED` or `CONNECTION_PROVIDER_UNAVAILABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `CONNECTION_UNAVAILABLE`: Microsoft could not be asked; nothing changed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`. */
             default: {

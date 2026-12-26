@@ -7,6 +7,7 @@ import type { DiagnosticStage } from '../../diagnostics/diagnostic-report';
 import { groupOf, type Capability } from '../connections.constants';
 import { DIAGNOSTIC_CODE, OAUTH_APP_CODES, OAUTH_CONNECTION_CODES, clientCheckOutcome, diagnoseOAuthConnection, redirectOutcome, runAppStages, type CapabilityCheck } from '../oauth-diagnostics';
 import type { ConnectionDiagnoseInput, ProviderAppDiagnoseInput } from '../provider';
+import { clientAuthentication } from './app-certificate';
 import { GRAPH_BASE, LOGIN_BASE, authorityOf } from './microsoft.constants';
 
 /** The account has no Exchange Online mailbox (a OneDrive-only or on-premises account, an inactive or soft-deleted mailbox). */
@@ -21,8 +22,8 @@ const QUOTA_CODES = ['quotaLimitReached', 'ErrorQuotaExceeded', 'insufficientSto
 
 /** The identity platform's code for a tenant that does not exist (`AADSTS90002`). */
 export const TENANT_NOT_FOUND_CODES = [90002];
-/** The identity platform's codes for a client the platform refuses: a wrong or expired secret, an unknown application id. */
-export const CLIENT_REFUSED_CODES = [7000215, 7000222, 700016, 7000216];
+/** The identity platform's codes for a client the platform refuses: a wrong or expired secret, a certificate it does not know, an unknown application id. */
+export const CLIENT_REFUSED_CODES = [7000215, 7000222, 700016, 7000216, 700027];
 
 /** Every code Microsoft's connection stages can return. */
 export const MICROSOFT_DIAGNOSTIC_CODES: readonly string[] = [...new Set([...OAUTH_CONNECTION_CODES, 'MAILBOX_NOT_FOUND', 'LICENSE_MISSING', 'ADMIN_CONSENT_REQUIRED'])];
@@ -121,15 +122,15 @@ export function diagnoseMicrosoftApp(doFetch: typeof fetch, input: ProviderAppDi
         id: 'client_check',
         run: async (signal): Promise<StageOutcome> => {
           try {
+            const url = `${LOGIN_BASE}/${authority}/oauth2/v2.0/token`;
             const body = new URLSearchParams({
-              client_id: input.app.clientId,
-              client_secret: input.app.clientSecret,
+              ...clientAuthentication(input.app, url, Date.now()),
               grant_type: 'authorization_code',
               code: DIAGNOSTIC_CODE,
               redirect_uri: input.app.redirectUri,
               code_verifier: 'hexactra-diagnostic-verifier-that-matches-no-challenge-0000',
             }).toString();
-            const res = await fetchText(`${LOGIN_BASE}/${authority}/oauth2/v2.0/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body }, signal);
+            const res = await fetchText(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body }, signal);
             const codes = errorCodesOf(res.body);
             if (codes.some((c) => TENANT_NOT_FOUND_CODES.includes(c))) return { status: 'fail', code: 'TENANT_NOT_FOUND' };
             if (codes.some((c) => CLIENT_REFUSED_CODES.includes(c))) return { status: 'fail', code: 'APP_CREDENTIALS_REFUSED', data: { status: res.status } };

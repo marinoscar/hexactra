@@ -1,6 +1,6 @@
 import AddIcon from '@mui/icons-material/Add';
 import ExtensionOutlinedIcon from '@mui/icons-material/ExtensionOutlined';
-import { Alert, Link, Typography } from '@mui/material';
+import { Alert, Box, Link, Typography } from '@mui/material';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useLocation, useSearchParams } from 'react-router-dom';
@@ -15,6 +15,7 @@ import { McpAddDialog } from '../connections/McpAddDialog';
 import { McpAuthDialog } from '../connections/McpAuthDialog';
 import { McpToolsDialog } from '../connections/McpToolsDialog';
 import { ToolsToReview } from '../connections/ToolsToReview';
+import { CopyApprovalLink } from '../connections/MicrosoftOrganization';
 import { SECTION_WORDS, outcomeBanner, type Outcome } from '../connections/words';
 import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import { diagnose, getDiagnosticSummary, type DiagnosticSummary, type DiagnosticTarget } from '../diagnostics/api';
@@ -108,6 +109,9 @@ export function ConnectionsPage() {
     const label = connections?.find((c) => c.id === banner.id)?.label ?? null;
     return outcomeBanner(banner.outcome, label, banner.missing);
   }, [banner, connections]);
+
+  // Only Microsoft has one: what a person whose organization blocks the app sends to their IT administrator.
+  const approvalUrl = providers.find((p) => p.adminConsentUrl)?.adminConsentUrl ?? null;
 
   // A new sign-in is tested straight away (E39.13), so the row says how the account works now, not how the last test went.
   const checked = useRef<string | null>(null);
@@ -219,6 +223,11 @@ export function ConnectionsPage() {
       {outcome && (
         <Alert severity={outcome.severity} onClose={() => setBanner(null)} sx={{ mb: 2 }} role="status">
           {outcome.text}
+          {banner?.outcome === 'admin_consent_required' && approvalUrl && (
+            <Box sx={{ mt: 1 }}>
+              <CopyApprovalLink url={approvalUrl} />
+            </Box>
+          )}
         </Alert>
       )}
       <ErrorBanner error={action.error} onClose={action.clearError} onRetry={connections && connections.length === 0 ? () => void load() : undefined} />

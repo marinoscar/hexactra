@@ -318,6 +318,94 @@ describe('tokens, the Test route and removal', () => {
   });
 });
 
+describe('one company on Entra ID (E39.14)', () => {
+  interface AdminView { provider: string; tenant: string | null; hasClientSecret: boolean; certificate: { active: { thumbprint: string } | null; next: { thumbprint: string; pem: string } | null } | null; adminConsentUrl: string | null; orgApprovalUrl: string | null }
+  const APPS = '/api/connections/admin/apps';
+  const microsoft = (all: AdminView[]) => all.find((p) => p.provider === 'microsoft')!;
+  const save = (body: object) => call<AdminView[]>(admin, 'PUT', `${APPS}/microsoft`, body);
+  const TENANT = randomUUID();
+
+  afterAll(async () => {
+    await save({ tenant: 'common', clientSecret: APP_SECRET });
+    fake.certificates.length = 0;
+  });
+
+  it('a certificate needs one organization, and one Entra does not accept is never put in use', async () => {
+    expect((await call(admin, 'POST', `${APPS}/microsoft/certificate/activate`)).code).toBe('CONNECTION_CERTIFICATE_MISSING');
+    const made = await call<AdminView[]>(admin, 'POST', `${APPS}/microsoft/certificate`);
+    expect(made.statusCode).toBe(200);
+    expect(microsoft(made.data)).toMatchObject({ hasClientSecret: true, certificate: { active: null } });
+    expect((await call(admin, 'POST', `${APPS}/microsoft/certificate/activate`)).code).toBe('CONNECTION_TENANT_REQUIRED');
+
+    fake.domains.set('org-gamma.example.test', TENANT);
+    fake.unknownTenants.add('nobody.example.test');
+    expect(await save({ tenant: 'nobody.example.test' })).toMatchObject({ statusCode: 422, code: 'CONNECTION_TENANT_NOT_FOUND' });
+    expect(microsoft((await save({ tenant: 'org-gamma.example.test' })).data).tenant).toBe(TENANT);
+
+    expect(await call(admin, 'POST', `${APPS}/microsoft/certificate/activate`)).toMatchObject({ statusCode: 409, code: 'CONNECTION_CERTIFICATE_REFUSED' });
+    const still = microsoft((await call<AdminView[]>(admin, 'GET', APPS)).data);
+    expect(still).toMatchObject({ hasClientSecret: true, certificate: { active: null } });
+
+    fake.certificates.push(still.certificate!.next!.pem);
+    const used = microsoft((await call<AdminView[]>(admin, 'POST', `${APPS}/microsoft/certificate/activate`)).data);
+    expect(used).toMatchObject({ hasClientSecret: false, certificate: { active: { thumbprint: still.certificate!.next!.thumbprint }, next: null } });
+  });
+
+  it('people of the organization connect and refresh with the certificate; the page offers only their kind of account', async () => {
+    const s = await login('mconn-org');
+    const a = fake.addAccount({ email: `person-o1-${stamp}@org-gamma.example.test`, kind: 'work', tenantId: TENANT });
+    const r = await connect(s, a, { capabilities: ['mail_read'] });
+    expect(r.location).toContain('connect=connected');
+    await prisma.connection.update({ where: { id: r.id }, data: { accessExpiresAt: new Date(Date.now() - 1000) } });
+    await capabilities.mail({ connectionId: r.id, userId: s.userId }).listLabels();
+    expect(fake.calls((x) => x.form?.grant_type === 'refresh_token').at(-1)!.form!.client_assertion).toBeDefined();
+    const offered = (await call<{ provider: string; matrixColumns: string[]; accountTypes: { id: string; supported: boolean }[] }[]>(s, 'GET', '/api/connections/providers')).data.find((p) => p.provider === 'microsoft')!;
+    expect(offered.matrixColumns).toEqual(['microsoft_work']);
+    expect(offered.accountTypes.filter((t) => t.supported).map((t) => t.id)).toEqual(['work_same_tenant']);
+  });
+
+  it('an account of another organization cannot connect; one connected before is not used, and works again when allowed', async () => {
+    const s = await login('mconn-other');
+    const a = fake.addAccount({ email: `person-o2-${stamp}@org-delta.example.test`, kind: 'work' });
+    const refused = await connect(s, a, { capabilities: ['mail_read'] });
+    expect(refused.location).toBe('/settings/connections?connect=wrong_tenant');
+    expect(await prisma.connection.count({ where: { userId: s.userId } })).toBe(0);
+
+    await save({ tenant: 'common' });
+    const r = await connect(s, a, { capabilities: ['mail_read'] });
+    await save({ tenant: TENANT });
+    const ctx = { connectionId: r.id, userId: s.userId };
+    const before = fake.requests.length;
+    await expect(capabilities.mail(ctx).listLabels()).rejects.toBeInstanceOf(CapabilityError);
+    expect(fake.requests.length).toBe(before); // the token it still holds is not sent
+    expect(await prisma.connection.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ status: 'active', statusReason: 'TENANT_NOT_ALLOWED' });
+    await save({ tenant: 'common' });
+    await capabilities.mail(ctx).listLabels();
+    expect((await prisma.connection.findUniqueOrThrow({ where: { id: r.id } })).statusReason).toBeNull();
+    await save({ tenant: TENANT });
+  });
+
+  it("an Entra administrator's approval comes back as approved or declined, to the page it started on", async () => {
+    const m = microsoft((await call<AdminView[]>(admin, 'GET', APPS)).data);
+    const u = new URL(m.adminConsentUrl!);
+    expect(u.pathname).toBe(`/${TENANT}/v2.0/adminconsent`);
+    const none = { name: 'x', value: 'y' };
+    expect(await callback({ admin_consent: 'True', tenant: TENANT, state: u.searchParams.get('state')! }, none)).toBe('/admin/settings/connections?connect=admin_approved');
+    expect(await callback({ error: 'access_denied', error_description: 'AADSTS65004', state: u.searchParams.get('state')! }, none)).toBe('/admin/settings/connections?connect=admin_declined');
+    expect(await callback({ admin_consent: 'True', tenant: TENANT, state: new URL(m.orgApprovalUrl!).searchParams.get('state')! }, none)).toBe('/settings/connections?connect=admin_approved');
+  });
+
+  it('only an administrator may touch the certificate; saving a secret replaces it', async () => {
+    const s = await login('mconn-not-admin');
+    expect((await call(s, 'POST', `${APPS}/microsoft/certificate`)).statusCode).toBe(403);
+    expect((await call(s, 'POST', `${APPS}/microsoft/certificate/activate`)).statusCode).toBe(403);
+    expect(microsoft((await save({ clientSecret: APP_SECRET })).data)).toMatchObject({ hasClientSecret: true, certificate: { active: null } });
+    const audit = await prisma.auditEvent.findMany({ where: { actorUserId: admin.userId, action: 'connection.app_saved' } });
+    expect(JSON.stringify(audit)).toContain('"certificate":"activated"');
+    expect(JSON.stringify(audit)).not.toMatch(/PRIVATE KEY|BEGIN CERT/);
+  });
+});
+
 describe('what the console said and wrote', () => {
   it('never contains an access token, a refresh token or the app secret', async () => {
     const everything = `${seen.join('\n')}\n${logged.join('\n')}`;
@@ -325,6 +413,7 @@ describe('what the console said and wrote', () => {
     expect(everything).not.toMatch(/\bAT-[0-9a-f]{8}-\d+/);
     expect(everything).not.toMatch(/\bRT-[0-9a-f-]{36}/);
     expect(everything).not.toContain(APP_SECRET);
+    expect(everything).not.toMatch(/PRIVATE KEY|APP-ONLY-TOKEN/);
     expect(everything).not.toContain(FakeGraph.CONTENT_MARKER);
   });
 });

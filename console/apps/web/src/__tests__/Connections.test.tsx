@@ -538,7 +538,10 @@ describe('the administrator page', () => {
     expect(g.getByLabelText('Client secret')).toHaveValue('');
     expect(g.getByText(/A secret is stored/)).toBeInTheDocument();
     const m = within(card('Microsoft'));
-    expect(m.getByLabelText('Tenant')).toHaveValue('common');
+    // Never set up: one organization is the choice, still to be named.
+    expect(m.getByRole('radio', { name: /One organization/ })).toBeChecked();
+    expect(m.getByLabelText(/Company domain or tenant ID/)).toHaveValue('');
+    expect(m.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(m.getByText(/not installed on this deployment yet/)).toBeInTheDocument();
     expect(m.getByRole('switch', { name: /Let users connect Microsoft/ })).toBeDisabled();
     expect(screen.queryByText(/connection/i, { selector: 'li' })).not.toBeInTheDocument();
@@ -563,10 +566,57 @@ describe('the administrator page', () => {
     expect(g.getByRole('radio', { name: 'The whole Drive (recommended)' })).toBeChecked();
     expect(g.getByText(/restricted permission/)).toBeInTheDocument();
     expect(g.getByText(/expire every 7 days/)).toBeInTheDocument();
-    expect(within(card('Microsoft')).queryByRole('radio')).not.toBeInTheDocument();
+    expect(within(card('Microsoft')).queryByText('Drive permission')).not.toBeInTheDocument();
     fireEvent.click(g.getByRole('radio', { name: 'Only files Hexactra created or the owner picked' }));
     fireEvent.click(g.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(host.requests.find((r) => r.method === 'PUT')?.body).toEqual({ enabled: true, clientId: 'google-client-id', driveScope: 'narrow' }));
+  });
+
+  describe('Microsoft for a company (E39.14)', () => {
+    const TENANT = '11111111-2222-4333-8444-555555555555';
+    const CERT = { thumbprint: 'A'.repeat(40), expiresAt: '2027-12-26T12:00:00.000Z', pem: 'PUBLIC-PEM' };
+    const ORG: AdminProvider = { ...MICROSOFT, installed: true, enabled: true, clientId: 'ms-client', hasClientSecret: true, tenant: TENANT, certificate: { active: null, next: null }, adminConsentUrl: 'https://login.example.test/admin', orgApprovalUrl: 'https://login.example.test/org' };
+    const ms = async () => within(await screen.findByRole('region', { name: 'Microsoft' }));
+
+    it('names the organization by its domain, or keeps any account', async () => {
+      const host = page(ADMIN, { 'GET /connections/admin/apps': [GOOGLE, { ...ORG, tenant: 'common' }], 'PUT /connections/admin/apps/microsoft': [GOOGLE, ORG] });
+      const m = await ms();
+      expect(m.getByRole('radio', { name: /Any Microsoft account/ })).toBeChecked(); // an existing deployment stays as it is
+      fireEvent.click(m.getByRole('radio', { name: /One organization/ }));
+      expect(m.getByRole('button', { name: 'Save' })).toBeDisabled();
+      fireEvent.change(m.getByLabelText(/Company domain or tenant ID/), { target: { value: ' example.test ' } });
+      fireEvent.click(m.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(host.requests.find((r) => r.method === 'PUT')?.body).toEqual({ enabled: true, clientId: 'ms-client', tenant: 'example.test' }));
+      await waitFor(() => expect(m.getByLabelText(/Company domain or tenant ID/)).toHaveValue(TENANT));
+    });
+
+    it('generates a certificate, then starts using it', async () => {
+      const waiting = { ...ORG, certificate: { active: null, next: CERT } };
+      const host = page(ADMIN, { 'GET /connections/admin/apps': [GOOGLE, ORG], 'POST /connections/admin/apps/microsoft/certificate': [GOOGLE, waiting], 'POST /connections/admin/apps/microsoft/certificate/activate': [GOOGLE, { ...ORG, hasClientSecret: false, certificate: { active: CERT, next: null } }] });
+      const m = await ms();
+      fireEvent.click(m.getByRole('button', { name: 'Generate a certificate' }));
+      expect(await m.findByRole('button', { name: 'Download certificate' })).toBeInTheDocument();
+      fireEvent.click(m.getByRole('button', { name: 'Start using it' }));
+      expect(await m.findByText(/The app signs in with a certificate/)).toBeInTheDocument();
+      expect(m.getByRole('switch', { name: /Let users connect Microsoft/ })).toBeEnabled(); // a certificate is enough, with no secret
+      expect(host.requests.filter((r) => r.method === 'POST')).toHaveLength(2);
+    });
+
+    it('opens the approval, and says how it ended when it comes back', async () => {
+      renderPage({ 'GET /connections/admin/apps': [GOOGLE, ORG] }, ADMIN, '/admin/settings/connections?connect=admin_approved');
+      expect(await screen.findByText(/approved for the organization/)).toBeInTheDocument();
+      const m = await ms();
+      expect(m.getByRole('button', { name: 'Copy the approval link' })).toBeInTheDocument();
+      fireEvent.click(m.getByRole('button', { name: 'Approve for the organization' }));
+      expect(assign).toHaveBeenCalledWith('https://login.example.test/admin');
+    });
+
+    it('a person whose organization blocks the app gets the link to send on; each refusal has its own words', async () => {
+      renderPage({ 'GET /connections': [], 'GET /connections/providers': [{ ...PROVIDERS[1]!, ready: true, reason: null, adminConsentUrl: 'https://login.example.test/org' }] }, WRITE, '/settings/connections?connect=admin_consent_required');
+      expect(await screen.findByRole('button', { name: 'Copy the approval link' })).toBeInTheDocument();
+      const texts = ['wrong_tenant', 'blocked_by_policy', 'not_assigned', 'admin_approved', 'admin_declined', 'unknown'].map((o) => outcomeBanner(o, null, []).text);
+      expect(new Set(texts).size).toBe(texts.length);
+    });
   });
 
   it('removes an app only after asking', async () => {

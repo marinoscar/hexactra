@@ -44,11 +44,21 @@ export const PROVIDER_INFO: Record<ConnectionProviderId, ProviderInfo> = {
       { id: 'work_other_tenant', label: 'Work or school account of another organization', supported: true, note: 'That organization\'s administrator has to approve the app once; until then the account sees "needs admin approval".' },
     ],
     setupSteps: [
-      'In the Microsoft Entra admin center, register an application. For account types choose "Accounts in any organizational directory and personal Microsoft accounts".',
-      'Add the redirect URI shown on this page as a Web redirect URI.',
-      'Under API permissions add the delegated Microsoft Graph permissions of the capabilities you will use, plus offline_access and User.Read. Do not add application permissions.',
-      'Create a client secret and copy its value (it is shown once). Note its expiry date: sign-ins stop refreshing when the secret expires.',
-      'Paste the application (client) id and the secret here, set the tenant (common allows work, school and personal accounts) and switch Microsoft on.',
+      'In the Microsoft Entra admin center (entra.microsoft.com, formerly Azure Active Directory), open App registrations, New registration. For a company, choose "Accounts in this organizational directory only"; to let any Microsoft account connect, choose "Accounts in any organizational directory and personal Microsoft accounts".',
+      'Add the redirect address shown on this page as a Web redirect URI.',
+      'Under API permissions, add these Microsoft Graph permissions, all of the type Delegated: offline_access, openid, email, profile, User.Read, Mail.Read, Mail.Send, Mail.ReadWrite, Calendars.Read, Calendars.ReadWrite, Files.Read, Files.ReadWrite, Contacts.Read. Leave out those your people will not use. Do not add application permissions: Hexactra reaches only what each signed-in person can reach.',
+      'Copy the application (client) id here, choose who may connect (for a company: its domain or its directory (tenant) id) and save.',
+      'Give the app a credential: a certificate generated on this page (recommended for a company), or a client secret (copy its value; it is shown once). Sign-ins stop refreshing when either expires.',
+      'Approve the app for the organization with the button on this page, or send the link to your Entra administrator. Without it, people may see "Need admin approval".',
+      'Optional: in Enterprise applications, Properties, set "Assignment required" to limit who may connect, and check that your Conditional Access rules let this app sign in.',
+      'Switch Microsoft on, save, and press Test app setup.',
     ],
   },
 };
+
+/** The kinds of account that work here. E39.14: with one organization set at Microsoft, only its own. */
+export function accountTypesOf(provider: ConnectionProviderId, oneOrganization: boolean): readonly ProviderAccountType[] {
+  const all = PROVIDER_INFO[provider].accountTypes;
+  if (!oneOrganization) return all;
+  return all.map((t) => (t.id === 'work_same_tenant' ? { ...t, label: "Your organization's work or school account" } : { ...t, supported: false, note: "Your administrator allows only your organization's accounts here." }));
+}

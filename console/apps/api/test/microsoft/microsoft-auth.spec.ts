@@ -213,14 +213,15 @@ describe('consent failures are told apart', () => {
   });
 
   it('gives an administrator the address to approve the app for the organization, built from the app and nothing personal', () => {
-    const u = new URL(adapter.adminConsentUrl(app())!);
+    const u = new URL(adapter.adminConsentUrl(app(), 'org')!);
     expect(`${u.origin}${u.pathname}`).toBe('https://login.microsoftonline.com/organizations/v2.0/adminconsent');
     expect(u.searchParams.get('client_id')).toBe('fake-client-id');
     expect(u.searchParams.get('redirect_uri')).toBe(app().redirectUri);
     expect(u.searchParams.get('scope')).toBe('https://graph.microsoft.com/.default');
+    expect(u.searchParams.get('state')).toBe('org');
     expect(u.toString()).not.toContain('fake-client-secret');
-    expect(adapter.adminConsentUrl(app({ tenant: '11111111-2222-3333-4444-555555555555' }))).toContain('/11111111-2222-3333-4444-555555555555/v2.0/adminconsent');
-    expect(adapter.adminConsentUrl(app({ tenant: 'consumers' }))).toBeNull();
+    expect(adapter.adminConsentUrl(app({ tenant: '11111111-2222-3333-4444-555555555555' }), 'org')).toContain('/11111111-2222-3333-4444-555555555555/v2.0/adminconsent');
+    expect(adapter.adminConsentUrl(app({ tenant: 'consumers' }), 'org')).toBeNull();
   });
 });
 

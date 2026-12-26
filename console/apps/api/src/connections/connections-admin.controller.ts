@@ -47,6 +47,27 @@ export class ConnectionsAdminController {
     return this.apps.removeApp(adminId, p.provider);
   }
 
+  // Declared before the `:provider` routes. Only Microsoft takes a certificate (E39.14, #1638).
+  @Post('microsoft/certificate')
+  @HttpCode(200)
+  @ApiDataResponse(AdminProviderResponseDto, { isArray: true })
+  @Auth({ permissions: ['system_settings:write'] })
+  @ApiOperation({ summary: 'Generate a certificate for the Microsoft app', description: 'Makes a key and a self-signed certificate valid for one year. The private key stays encrypted on the server and is never returned; `certificate.next.pem` is the public part to upload to the app registration. What the app signs in with now does not change until the new certificate is activated. Generating again replaces the one that waits.' })
+  generateCertificate(@CurrentUser('id') adminId: string) {
+    return this.apps.generateCertificate(adminId);
+  }
+
+  @Post('microsoft/certificate/activate')
+  @HttpCode(200)
+  @ApiDataResponse(AdminProviderResponseDto, { isArray: true })
+  @ApiResponse({ status: 409, description: '`CONNECTION_CERTIFICATE_REFUSED` (Microsoft does not accept it yet; nothing changed), `CONNECTION_CERTIFICATE_MISSING`, `CONNECTION_TENANT_REQUIRED` or `CONNECTION_PROVIDER_UNAVAILABLE`.' })
+  @ApiResponse({ status: 503, description: '`CONNECTION_UNAVAILABLE`: Microsoft could not be asked; nothing changed.' })
+  @Auth({ permissions: ['system_settings:write'] })
+  @ApiOperation({ summary: 'Start using the new certificate', description: 'Asks Microsoft whether it accepts the certificate for this app and only then puts it in use, in place of the client secret (which is deleted) or the earlier certificate. Needs one organization as the tenant.' })
+  activateCertificate(@CurrentUser('id') adminId: string) {
+    return this.apps.activateCertificate(adminId);
+  }
+
   @Post(':provider/diagnose')
   @HttpCode(200)
   @ApiDataResponse(DiagnosticReportResponseDto)

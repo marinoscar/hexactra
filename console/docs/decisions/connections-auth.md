@@ -209,3 +209,10 @@ How to run them: `scripts/spikes/connections/README.md` (a Node script, no depen
 2. The experiment matrix, run from scratch on real accounts following the checklists above once (which also tests the checklists).
 3. A revision of this record, then of the comments on #599, #601, #602, #603 and #605.
 4. The owner's decision on the limited-use question (G4b) and on whether the recommended fallback should be taken if G4a fails.
+
+## Addendum: a company on Entra ID (E39.14, #1638)
+
+- **Delegated permissions stay the only model.** Application permissions would let the app read every mailbox and drive of the company; they are not offered.
+- **One organization is a tenant id.** A domain is resolved when it is saved, and both the sign-in and every later use compare the account's tenant with it. A blocked account keeps its tokens, so a mistyped tenant loses nothing.
+- **A certificate is an alternative to the client secret**, because many companies forbid secrets. It is activated only after Entra accepted it, so a rotation cannot lock everybody out.
+- **Still provisional**: tested against the fake, not on a real tenant (#661).

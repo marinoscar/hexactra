@@ -73,6 +73,22 @@ describe('connections.google_app and connections.microsoft_app', () => {
   });
 });
 
+describe("connections.microsoft_app: the certificate's expiry (E39.14)", () => {
+  const run = (daysLeft: number | null) => {
+    const activeCertificate = async () => (daysLeft === null ? null : { thumbprint: 'A', pem: 'P', expiresAt: new Date(NOW + daysLeft * DAY).toISOString() });
+    const c = new MicrosoftAppCheck(doctor(), { ...apps('ready'), activeCertificate } as never, lastReport('pass') as never, new DiagnosticsRegistry());
+    c.clock = () => NOW;
+    return c.run();
+  };
+
+  it('passes with a client secret or time left, warns under 30 days, fails once expired', async () => {
+    expect((await run(null)).status).toBe('pass');
+    expect((await run(200)).status).toBe('pass');
+    expect(await run(12)).toMatchObject({ status: 'warn', detail: expect.stringContaining('expires in 12 days') });
+    expect(await run(-1)).toMatchObject({ status: 'fail', detail: expect.stringContaining('expired') });
+  });
+});
+
 describe('connections.accounts', () => {
   const run = (rows: { provider: string; status: string; n: number }[] | Error) => {
     const { prisma, calls } = readOnly({ connection: { groupBy: async () => (rows instanceof Error ? Promise.reject(rows) : rows.map((r) => ({ provider: r.provider, status: r.status, _count: { _all: r.n } }))) } });

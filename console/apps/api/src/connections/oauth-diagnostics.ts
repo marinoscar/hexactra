@@ -26,7 +26,7 @@ export const CLOCK_SKEW_WARN_MS = 2 * 60_000;
 export const DIAGNOSTIC_CODE = 'hexactra-diagnostic-invalid-code';
 
 /** What `sign_in` can say: the reconnect reasons, the app refused, and the provider out of reach. */
-export const SIGN_IN_CODES = ['GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'TOKEN_STORE_FAILED', 'TOKEN_REJECTED', 'CONNECTION_NEEDS_RECONNECT', 'CONNECTION_PAUSED', 'APP_CREDENTIALS_REFUSED', 'ADMIN_CONSENT_REQUIRED', 'APP_NOT_CONFIGURED', 'NOT_INSTALLED', 'UNAVAILABLE', 'TIMEOUT'] as const;
+export const SIGN_IN_CODES = ['GRANT_REVOKED', 'NO_REFRESH_TOKEN', 'TOKEN_STORE_FAILED', 'TOKEN_REJECTED', 'CONNECTION_NEEDS_RECONNECT', 'CONNECTION_PAUSED', 'APP_CREDENTIALS_REFUSED', 'ADMIN_CONSENT_REQUIRED', 'TENANT_NOT_ALLOWED', 'APP_NOT_CONFIGURED', 'NOT_INSTALLED', 'UNAVAILABLE', 'TIMEOUT'] as const;
 /** What a capability read can say, for either provider. */
 export const CAPABILITY_CODES = ['UNAUTHORIZED', 'FORBIDDEN', 'PERMISSION_MISSING', 'RATE_LIMITED', 'QUOTA_EXCEEDED', 'UNAVAILABLE', 'NOT_FOUND', 'FAILED'] as const;
 /** Every code of a connection's shared stages (each has a remedy entry: test/diagnostics.spec.ts). */
@@ -73,6 +73,7 @@ export function signInOutcome(e: unknown): StageOutcome {
         invalid_client: 'APP_CREDENTIALS_REFUSED',
         unauthorized_client: 'APP_CREDENTIALS_REFUSED',
         admin_consent_required: 'ADMIN_CONSENT_REQUIRED',
+        tenant_not_allowed: 'TENANT_NOT_ALLOWED',
         not_configured: 'APP_NOT_CONFIGURED',
         not_installed: 'NOT_INSTALLED',
         refresh_wait_timeout: 'TIMEOUT',

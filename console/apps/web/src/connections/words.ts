@@ -70,6 +70,7 @@ export function reasonWords(c: Pick<Connection, 'status' | 'statusReason'>): str
     };
     return `${why[c.statusReason ?? ''] ?? 'The provider no longer accepts it.'} Connect it again to use it.`;
   }
+  if (c.status === 'active' && c.statusReason === 'TENANT_NOT_ALLOWED') return 'Your administrator allows only accounts of your organization here, so this one is not used.';
   if (c.status === 'active' && c.statusReason) return 'The provider or server could not be reached the last time; it will try again.';
   return null;
 }
@@ -116,7 +117,17 @@ export function outcomeBanner(outcome: string, label: string | null, missing: re
     case 'denied':
       return { severity: 'info', text: 'You did not allow access, so nothing was connected.' };
     case 'admin_consent_required':
-      return { severity: 'warning', text: "Your organization requires an administrator to approve this app before you can connect. Send them the approval link from your administrator's Accounts and tools page, then connect again." };
+      return { severity: 'warning', text: "Your organization requires an administrator to approve this app before you can connect. Send your IT administrator the approval link, then connect again." };
+    case 'wrong_tenant':
+      return { severity: 'error', text: "That account belongs to another organization. This console accepts only your organization's work accounts, so nothing was connected." };
+    case 'blocked_by_policy':
+      return { severity: 'error', text: "Your organization's sign-in rules (Conditional Access) blocked this: they may need a managed device, an approved network or a second factor. Ask your IT administrator to allow the Hexactra app, then connect again." };
+    case 'not_assigned':
+      return { severity: 'error', text: 'Your organization lets only assigned people use this app, and you are not one of them yet. Ask your IT administrator to assign you, then connect again.' };
+    case 'admin_approved':
+      return { severity: 'success', text: 'The app is approved for the organization. People can now connect their work accounts.' };
+    case 'admin_declined':
+      return { severity: 'warning', text: 'The app was not approved for the organization. Nothing changed. A Microsoft Entra administrator has to approve it.' };
     case 'expired':
       return { severity: 'error', text: 'That took too long (more than 10 minutes). Start again.' };
     case 'account_mismatch':
