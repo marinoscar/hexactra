@@ -207,14 +207,15 @@ jobs:
           grep -q "10 passed" /tmp/hit-test.log
       # An invisible or fading dialog over a button (E59.12, #1319, AT&T's "Heads up" ngb-modal-window over its saved-user button): the click
       # waits for it or presses its own dismissal control with a real click, then clicks the button with a real, trusted click; never a
-      # commit or "Cancel" control. Real, headful Chromium.
+      # commit or "Cancel" control. A dialog that is itself closed (transparent, ignoring the mouse) is neither read nor clicked (E61.22,
+      # #1642). Real, headful Chromium.
       - name: Run the invisible dialog click test (real Chromium)
         if: matrix.group == 'clicks'
         run: |
           CHROMIUM_PATH=$(find ~/.cache/ms-playwright -type f -name chrome -path '*/chromium-*' | grep -v headless | head -1)
           test -x "$CHROMIUM_PATH"
           cd apps/chrome-extension && HEXACTRA_REAL_CHROME="$CHROMIUM_PATH" xvfb-run -a npx vitest run tests/invisible-dialog-real-chrome.test.ts 2>&1 | tee /tmp/invisible-dialog.log
-          grep -q "5 passed" /tmp/invisible-dialog.log
+          grep -q "8 passed" /tmp/invisible-dialog.log
       # A page that draws frames slowly (E59.14, #1323, AT&T's sign-in): a trusted click after the pointer path costs a few frames, not one
       # frame per move of the path (it took 6.8-8.8 s on the owner's run). Real, headful Chromium.
       - name: Run the slow page click test (real Chromium)

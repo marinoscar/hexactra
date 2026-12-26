@@ -45,6 +45,19 @@ describe('the page_extract script', () => {
     expect(v.links).toEqual([]);
   });
 
+  it('leaves out a dialog that is closed but still laid out, and keeps content that fades in on scroll (E61.22, #1642)', () => {
+    const page = (sheet: string) =>
+      `<main><h2>Pay</h2>\n<p>Choose a method.</p>\n<div role="dialog" style="position:fixed;${sheet}"><h2>Switch the method?</h2></div>\n<p style="opacity:0;pointer-events:none">Fades in later.</p></main>`;
+    const shut = run(page('opacity:0;pointer-events:none')).value;
+    expect(shut.text).not.toContain('Switch the method?');
+    expect(shut.sections!.map((s) => s.heading)).toEqual(['Pay']);
+    expect(shut.text).toContain('Choose a method.');
+    expect(shut.text).toContain('Fades in later.');
+    const open = run(page('opacity:1')).value;
+    expect(open.text).toContain('Switch the method?');
+    expect(open.sections!.map((s) => s.heading)).toEqual(['Pay', 'Switch the method?']);
+  });
+
   it('reads one section by selector, lists links when asked, and leaves collapsed text alone with expand false', async () => {
     const v = run(PROFILE, { selector: '#about', expand: false, links: false }).value;
     expect(v.scope).toBe('#about');

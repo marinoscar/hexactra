@@ -66,6 +66,8 @@ button.secondary, .button.secondary { background: #fff; color: #3033b8; }
 .overlay { position: fixed; inset: 0; z-index: 50; background: rgba(20, 21, 31, 0.6); display: flex; align-items: center; justify-content: center; padding: 1rem; }
 .modal { background: #fff; border-radius: 0.5rem; padding: 1.25rem 1.5rem; max-width: 26rem; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
 .modal h2 { margin-top: 0; }
+/* A dialog closed the way many sites close one: laid out over the page, transparent, ignoring the mouse (dyn-closed-dialog). */
+.closed-sheet { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.96); width: min(90vw, 26rem); z-index: 50; background: #fff; border-radius: 0.5rem; padding: 1.25rem 1.5rem; opacity: 0; pointer-events: none; }
 
 /* The second pack (E44.7, #745). */
 textarea { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid #b4b8cc; border-radius: 0.35rem; background: #fff; }

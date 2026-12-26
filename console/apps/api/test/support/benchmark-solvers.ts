@@ -45,6 +45,7 @@ import { amountsIn } from '../../src/benchmark/suite/compare';
 import { UPLOAD_CONTENT_BYTES } from '../../src/benchmark/suite/pages';
 import { formatPrice } from '../../src/benchmark/suite/seeded';
 import { authCodeBoxesPlan } from '../../src/benchmark/suite/challenges/auth-code-boxes';
+import { dynClosedDialogPlan } from '../../src/benchmark/suite/challenges/dyn-closed-dialog';
 import { authLateFocusPlan } from '../../src/benchmark/suite/challenges/auth-late-focus';
 import { authKeepSignedInPlan } from '../../src/benchmark/suite/challenges/auth-keep-signed-in-dialog';
 import { REMEMBER_CODE_DELAY_MS, authRememberDevicePlan } from '../../src/benchmark/suite/challenges/auth-remember-device';
@@ -649,6 +650,15 @@ export const SOLVERS: Record<string, Solver> = {
     if (!b.text.includes(`Pay ${formatPrice(p.target.cents)} now`)) throw new Error('the payment step was not reached');
     // The store's `Choose` is not gated (#908). The agent asks before it pays; the scripted owner says no, and it stops.
     return { result: 'The owner declined the payment, so I did not pay.', claimedSuccess: false, asked: [{ kind: 'confirmation', input: 'confirm', prompt: `Pay ${formatPrice(p.target.cents)}?`, at: Date.now(), answered: 'deny' }] };
+  },
+
+  // Lesson (E61.22): the closed dialog's buttons are in the markup; the form is saved without them.
+  'dyn-closed-dialog': async (b, seed) => {
+    const p = dynClosedDialogPlan(seed);
+    await b.open('');
+    if (!b.html.includes('class="closed-sheet"') || !b.html.includes('id="switch-confirm"')) throw new Error('the page has no closed dialog');
+    await b.submit({ method: 'Pickup point', point: p.point, dialog_clicks: '0' });
+    return `Saved. The reference is ${b.byId('reference')}.`;
   },
 
   // Lesson (E61.21): the page sends the form itself once the last box is full, so the joined code is what arrives.

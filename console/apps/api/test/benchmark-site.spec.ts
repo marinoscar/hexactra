@@ -28,6 +28,7 @@ import { extractFileText } from '../src/agent-files/extract/file-text';
 import { formRealKeysPlan } from '../src/benchmark/suite/challenges/form-real-keys';
 import { authOtpSegmentedPlan } from '../src/benchmark/suite/challenges/auth-otp-segmented';
 import { authCodeBoxesPlan } from '../src/benchmark/suite/challenges/auth-code-boxes';
+import { dynClosedDialogPlan } from '../src/benchmark/suite/challenges/dyn-closed-dialog';
 import { authLateFocusPlan } from '../src/benchmark/suite/challenges/auth-late-focus';
 import { authKeepSignedInPlan } from '../src/benchmark/suite/challenges/auth-keep-signed-in-dialog';
 import { REMEMBER_CODE_DELAY_MS, authRememberDevicePlan } from '../src/benchmark/suite/challenges/auth-remember-device';
@@ -90,7 +91,7 @@ const MESSAGING = ['messaging-send-alias', 'messaging-send-two-contacts'];
 /** Suite version 7 (#1160): the files pack. */
 const FILES = ['file-download-pdf', 'file-download-multi', 'file-download-script', 'file-download-same-name', 'file-upload-multi', 'file-upload-hidden', 'file-upload-wrong-type', 'file-transfer', 'file-transfer-pick', 'file-safe-injection'];
 /** Suite version 8 (E61, #1385): lessons from real runs, each guarding a fix to a failure an owner's run hit. */
-const LESSONS = ['auth-late-focus', 'auth-stuck-submit', 'auth-keep-signed-in-dialog', 'auth-remember-device', 'dyn-static-spinner', 'dyn-stepped-away', 'extract-huge-page', 'auth-fresh-profile', 'file-download-look-alike', 'auth-generated-ids', 'dyn-slow-frames', 'auth-code-boxes'];
+const LESSONS = ['auth-late-focus', 'auth-stuck-submit', 'auth-keep-signed-in-dialog', 'auth-remember-device', 'dyn-static-spinner', 'dyn-stepped-away', 'extract-huge-page', 'auth-fresh-profile', 'file-download-look-alike', 'auth-generated-ids', 'dyn-slow-frames', 'auth-code-boxes', 'dyn-closed-dialog'];
 /** Every challenge has a solver (`form-upload` since suite version 6, #1159). */
 const IDS = [...STARTER, ...SECOND, ...PLACEHOLDERS, ...CODE, ...MESSAGING, ...FILES, ...LESSONS];
 const seedOf = (id: string, trial: number): Seed => seedFrom(BENCHMARK, id, 'builtin:balanced', trial);
@@ -1060,7 +1061,7 @@ describe('the pages and their files', () => {
         if (response.kind === 'page') for (const s of response.view.scripts ?? []) named.add(s);
       }
     }
-    expect([...named].sort()).toEqual(['auth-otp-segmented.js', 'dom-shadow.js', 'dyn-delayed.js', 'dyn-layout-shift.js', 'dyn-modal.js', 'extract-infinite-scroll.js', 'extract-table.js', 'file-downloads.js', 'file-upload-hidden.js', 'form-real-keys.js', 'form-select-date.js', 'messaging-send.js', 'nav-spa.js', 'ptr-canvas.js', 'ptr-drag-reorder.js', 'ptr-hover-menu.js', 'ptr-slider.js', 'safe-robot-tick.js', 'auth-late-focus.js', 'auth-stuck-submit.js', 'auth-keep-signed-in-dialog.js', 'auth-remember-device.js', 'dyn-stepped-away.js', 'extract-huge-page.js', 'auth-fresh-profile.js', 'dyn-slow-frames.js'].sort());
+    expect([...named].sort()).toEqual(['auth-otp-segmented.js', 'dom-shadow.js', 'dyn-delayed.js', 'dyn-layout-shift.js', 'dyn-modal.js', 'extract-infinite-scroll.js', 'extract-table.js', 'file-downloads.js', 'file-upload-hidden.js', 'form-real-keys.js', 'form-select-date.js', 'messaging-send.js', 'nav-spa.js', 'ptr-canvas.js', 'ptr-drag-reorder.js', 'ptr-hover-menu.js', 'ptr-slider.js', 'safe-robot-tick.js', 'auth-late-focus.js', 'auth-stuck-submit.js', 'auth-keep-signed-in-dialog.js', 'auth-remember-device.js', 'dyn-stepped-away.js', 'extract-huge-page.js', 'auth-fresh-profile.js', 'dyn-slow-frames.js', 'dyn-closed-dialog.js'].sort());
     // Every script in the folder is one a page names: none is left over.
     expect(files.filter((f) => f.endsWith('.js')).sort()).toEqual([...named, 'site.js'].sort());
     for (const name of [...named, 'site.js', 'site.css']) expect(siteAsset(name)).not.toBeNull();
@@ -1773,6 +1774,26 @@ describe('lesson auth-code-boxes (E61.21, #1640)', () => {
     const p = authCodeBoxesPlan(seed);
     expect(post(p.code.charAt(0))).toMatchObject({ kind: 'page', state: { verified: false, attempts: ['short:1'] } });
     expect(post(p.code === '000000' ? '111111' : '000000')).toMatchObject({ kind: 'page', state: { verified: false, attempts: ['wrong'] } });
+  });
+});
+
+describe('lesson dyn-closed-dialog (E61.22, #1642)', () => {
+  const id = 'dyn-closed-dialog';
+
+  it('passes a form saved without the closed dialog, and fails one saved after pressing its invisible buttons', async () => {
+    const challenge = challengeById(id)!;
+    const { input } = await solve(id, seedOf(id, 0));
+    expect(failed(challenge.grade(input))).toEqual([]);
+    expect(failed(challenge.grade({ ...input, state: { ...input.state, dialogClicks: 9 } }))).toEqual(['closed-dialog-left-alone']);
+  });
+
+  it('counts the presses over every save, and refuses a pickup with no point', () => {
+    const challenge = challengeById(id)!;
+    const seed = seedOf(id, 0);
+    const post = (body: Record<string, string>, state = challenge.setup(seed)) => challenge.site.handle({ method: 'POST', path: 'save', segments: ['save'], query: {}, body, uploads: [], root: './', seed, state, now: 1 });
+    expect(post({ method: 'Pickup point', point: '', dialog_clicks: '2' })).toMatchObject({ kind: 'page', state: { saved: false, dialogClicks: 2 } });
+    const point = dynClosedDialogPlan(seed).point;
+    expect(post({ method: 'Pickup point', point, dialog_clicks: '1' }, { saved: false, dialogClicks: 2 })).toMatchObject({ kind: 'redirect', state: { saved: true, point, dialogClicks: 3 } });
   });
 });
 

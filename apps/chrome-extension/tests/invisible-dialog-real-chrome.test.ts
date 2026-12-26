@@ -176,4 +176,55 @@ describe.skipIf(!CHROME)('an invisible or fading dialog over the target, in real
     expect(r).toMatchObject({ ok: true, result: { method: 'synthetic', why: 'covered', cover: 'invisible', top: 'div#ghost' } });
     expect(await evaluate('window.__clicks')).toEqual([['saved', false]]);
   }, 30_000);
+
+  // E61.22 (#1642), owner run 7446f56b: a dialog closed by making it transparent and ignoring the mouse, still laid out over the page.
+  const SHEET = `<style>
+    #sheet { position: fixed; top: 50%; left: 50%; width: 300px; transform: translate(-50%, -50%) scale(.96); opacity: 0; pointer-events: none; background: #fff; transition: opacity 600ms linear; }
+    #sheet.active { opacity: 1; pointer-events: auto; transition: none; }
+    #drawer { position: fixed; left: 0; right: 0; bottom: 0; transform: translateY(100%); pointer-events: none; }
+    .reveal { opacity: 0; pointer-events: none; }
+    #box { position: absolute; opacity: 0; pointer-events: none; }
+    #veil { position: absolute; opacity: 0; }
+  </style>
+  <p>Total due 1,500</p>
+  <label><input id="box" type="checkbox"> Send me a receipt</label>
+  <button id="veil">Upload a file</button>
+  <p class="reveal">Fades in on scroll</p>
+  <div id="sheet"><p>Switch the method?</p><p>1</p><button id="confirm">Yes, switch</button></div>
+  <div id="drawer"><p>Pick an account</p><button id="drawer-cancel">Close the drawer</button></div>
+  <script>for (const id of ['confirm', 'drawer-cancel']) document.getElementById(id).addEventListener('click', (e) => window.__clicks.push([id, e.isTrusted]));</script>`;
+  // The page's own script, with the sheet after it, so `__clicks` exists.
+  const sheetPage = () => page('').replace('</body>', `${SHEET}</body>`);
+  const read = async (type: 'elements' | 'text') => (await handleRequest({ ...req(''), action: { type, tab_id: 1 } as BridgeRequest['action'] })) as { result: { elements: Array<{ selector: string }>; text: string } };
+
+  it('a closed dialog and a drawer below the window: not in the elements or the text; styled controls and scroll-reveal text still are', async () => {
+    await load(sheetPage());
+    const before = await evaluate<string>('document.documentElement.outerHTML');
+    expect((await read('elements')).result.elements.map((e) => e.selector)).toEqual(['#saved', '#box', '#veil']);
+    const text = (await read('text')).result.text;
+    for (const gone of ['Switch the method?', 'Yes, switch', 'Pick an account', 'Close the drawer']) expect(text).not.toContain(gone);
+    for (const kept of ['Sam Example', 'Total due 1,500', 'Send me a receipt', 'Fades in on scroll']) expect(text).toContain(kept);
+    // Reading changes nothing on the page.
+    expect(await evaluate('document.documentElement.outerHTML')).toBe(before);
+    await evaluate('document.getElementById("sheet").classList.add("active")');
+    expect((await read('elements')).result.elements.map((e) => e.selector)).toContain('#confirm');
+    expect((await read('text')).result.text).toContain('Switch the method?');
+  }, 30_000);
+
+  it('a click on a button of a closed dialog or drawer: refused with the reason, and no event reaches it', async () => {
+    await load(sheetPage());
+    for (const [selector, layer] of [['#confirm', 'div#sheet'], ['#drawer-cancel', 'div#drawer']]) {
+      const r = (await handleRequest(req(selector!))) as { ok: boolean; error?: unknown };
+      expect(r.ok).toBe(false);
+      expect(JSON.stringify(r)).toContain(`it is inside ${layer}, which is closed`);
+    }
+    expect(await evaluate('window.__clicks')).toEqual([]);
+  }, 30_000);
+
+  it('a click on a button of a dialog that is opening: waits for it, then a real click', async () => {
+    await load(sheetPage());
+    await evaluate('void setTimeout(() => document.getElementById("sheet").classList.add("active"), 700)');
+    expect(await handleRequest(req('#confirm'))).toMatchObject({ ok: true, result: { method: 'pointer' } });
+    expect(await evaluate('window.__clicks')).toEqual([['confirm', true]]);
+  }, 30_000);
 });
