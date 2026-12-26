@@ -429,7 +429,22 @@ export function pageClickPoint(selector: string, keepScroll = false) {
     const cls = typeof n.className === 'string' && n.className.trim() ? `.${n.className.trim().split(/\s+/).slice(0, 2).join('.')}` : '';
     return `${n.tagName.toLowerCase()}${id}${cls}`.slice(0, 80);
   };
-  let why: 'zero_size' | 'offscreen' | 'covered' = 'zero_size';
+  const closedLayer = (el: Element): Element | null => {
+    const win = (el.ownerDocument.defaultView ?? window) as Window;
+    if (win.getComputedStyle(el).pointerEvents !== 'none') return null;
+    let layer: Element | null = null;
+    // A form control's own transparency does not count: a styled checkbox or file field is a transparent control over its drawing.
+    for (let n: Element | null = /^(input|select|textarea)$/i.test(el.tagName) ? el.parentElement : el; n && n !== el.ownerDocument.body && n !== el.ownerDocument.documentElement; n = n.parentElement) {
+      const st = win.getComputedStyle(n);
+      const fixed = st.position === 'fixed';
+      const r = n.getBoundingClientRect();
+      const away = fixed && r.width > 0 && r.height > 0 && (r.bottom <= 0 || r.right <= 0 || r.top >= win.innerHeight || r.left >= win.innerWidth);
+      const clear = parseFloat(st.opacity) <= 0.05 && (fixed || st.position === 'absolute' || n.matches('[role=dialog], [role=alertdialog], dialog'));
+      if (away || clear) layer = n;
+    }
+    return layer;
+  };
+  let why: 'zero_size' | 'offscreen' | 'covered' | 'closed' = 'zero_size';
   let top = '';
   const tried = boxes();
   for (let i = 0; i < tried.length; i += 1) {
@@ -468,6 +483,12 @@ export function pageClickPoint(selector: string, keepScroll = false) {
       if (!top) top = describe(hit);
     }
     why = 'covered';
+  }
+  // In a closed dialog, sheet or menu (E61.22) nothing is wrong with what is "on top": the control is not there for a person.
+  const layer = why === 'zero_size' ? null : closedLayer(el);
+  if (layer) {
+    why = 'closed';
+    top = describe(layer);
   }
   return { point: null, why, disabled, matches, ...(top ? { top } : {}) };
 }
@@ -1078,12 +1099,57 @@ export function pageScroll(dx: number, dy: number, selector: string | null) {
   return { x: window.scrollX, y: window.scrollY };
 }
 
+/**
+ * The text of the page, or of one element, as a person can read it. `closedLayer` (the same function in `pageElements` and
+ * `pageClickPoint`: Chrome serialises each into the page) finds the dialog, sheet or menu that is closed but still laid out (E61.22): a
+ * fixed, absolute or dialog box that is transparent and ignores the mouse, or a fixed one wholly outside the window that ignores it.
+ * Content of the page's own flow that fades in on scroll is not one, so a long page is still read whole.
+ */
 export function pageText(selector: string | null, maxChars: number) {
   // A deep selector (`host >>> inner`, E55.1) is resolved by the helper `installDeepQuery` put in this frame first.
   const hxq = (s: string) => (s.includes('>>>') ? ((globalThis as unknown as Record<string, ((s: string) => Element | null) | undefined>).__hexactraDeep?.(s) ?? null) : document.querySelector(s));
   const el = (selector ? hxq(selector) : document.body) as HTMLElement | null;
   if (!el) return { __error: selector ? `no element matches ${selector}` : 'page has no body' };
-  const text = (el.innerText ?? el.textContent ?? '').replace(/\n{3,}/g, '\n\n');
+  let raw = el.innerText ?? el.textContent ?? '';
+  const closedLayer = (el: Element): Element | null => {
+    const win = (el.ownerDocument.defaultView ?? window) as Window;
+    if (win.getComputedStyle(el).pointerEvents !== 'none') return null;
+    let layer: Element | null = null;
+    // A form control's own transparency does not count: a styled checkbox or file field is a transparent control over its drawing.
+    for (let n: Element | null = /^(input|select|textarea)$/i.test(el.tagName) ? el.parentElement : el; n && n !== el.ownerDocument.body && n !== el.ownerDocument.documentElement; n = n.parentElement) {
+      const st = win.getComputedStyle(n);
+      const fixed = st.position === 'fixed';
+      const r = n.getBoundingClientRect();
+      const away = fixed && r.width > 0 && r.height > 0 && (r.bottom <= 0 || r.right <= 0 || r.top >= win.innerHeight || r.left >= win.innerWidth);
+      const clear = parseFloat(st.opacity) <= 0.05 && (fixed || st.position === 'absolute' || n.matches('[role=dialog], [role=alertdialog], dialog'));
+      if (away || clear) layer = n;
+    }
+    return layer;
+  };
+  // `innerText` reads transparent text too: what a closed layer says is taken out, as whole lines, without touching the page. A line the
+  // page also shows elsewhere stays once. Bounded, so a page with a huge hidden tree costs no more than before.
+  const walker = (el.ownerDocument ?? document).createTreeWalker(el, 1);
+  let node = walker.nextNode() as HTMLElement | null;
+  for (let seen = 0; node && seen < 20_000; seen += 1) {
+    const st = getComputedStyle(node);
+    const closed = st.display !== 'none' && st.pointerEvents === 'none' && closedLayer(node) === node;
+    if (closed) {
+      const words = (node.innerText ?? '').trim();
+      for (let at = words ? raw.indexOf(words) : -1; at >= 0; at = raw.indexOf(words, at + 1)) {
+        const end = at + words.length;
+        if ((at > 0 && !/[\n\t]/.test(raw[at - 1]!)) || (end < raw.length && !/[\n\t]/.test(raw[end]!))) continue;
+        raw = raw.slice(0, at) + raw.slice(end);
+        break;
+      }
+    }
+    // Past a closed layer or a subtree that is not displayed: the next node that is not inside it.
+    if (closed || st.display === 'none') {
+      let next = walker.nextSibling();
+      while (!next && walker.parentNode()) next = walker.nextSibling();
+      node = next as HTMLElement | null;
+    } else node = walker.nextNode() as HTMLElement | null;
+  }
+  const text = raw.replace(/\n{3,}/g, '\n\n');
   return { text: text.slice(0, maxChars), truncated: text.length > maxChars, url: location.href, title: document.title };
 }
 
@@ -1138,6 +1204,21 @@ export function pageElements(max: number) {
     }
     return parts.join(' > ');
   };
+  const closedLayer = (el: Element): Element | null => {
+    const win = (el.ownerDocument.defaultView ?? window) as Window;
+    if (win.getComputedStyle(el).pointerEvents !== 'none') return null;
+    let layer: Element | null = null;
+    // A form control's own transparency does not count: a styled checkbox or file field is a transparent control over its drawing.
+    for (let n: Element | null = /^(input|select|textarea)$/i.test(el.tagName) ? el.parentElement : el; n && n !== el.ownerDocument.body && n !== el.ownerDocument.documentElement; n = n.parentElement) {
+      const st = win.getComputedStyle(n);
+      const fixed = st.position === 'fixed';
+      const r = n.getBoundingClientRect();
+      const away = fixed && r.width > 0 && r.height > 0 && (r.bottom <= 0 || r.right <= 0 || r.top >= win.innerHeight || r.left >= win.innerWidth);
+      const clear = parseFloat(st.opacity) <= 0.05 && (fixed || st.position === 'absolute' || n.matches('[role=dialog], [role=alertdialog], dialog'));
+      if (away || clear) layer = n;
+    }
+    return layer;
+  };
   const out: Record<string, unknown>[] = [];
   for (const el of Array.from(document.querySelectorAll(query))) {
     if (out.length >= max) break;
@@ -1145,6 +1226,8 @@ export function pageElements(max: number) {
     const r = h.getBoundingClientRect();
     const style = getComputedStyle(h);
     if (r.width === 0 || r.height === 0 || style.visibility === 'hidden' || style.display === 'none') continue;
+    // A control of a closed dialog, sheet or menu (E61.22): a person neither sees it nor can press it.
+    if (closedLayer(h)) continue;
     const label =
       h.getAttribute('aria-label') ||
       (h as HTMLInputElement).placeholder ||
@@ -2265,6 +2348,15 @@ export async function executeAction(action: RemoteAction, deadline: number, sess
       for (let i = 0; i < 2 && !where.point && where.why === 'covered'; i += 1) {
         await new Promise((r) => setTimeout(r, CLICK_RELOOK_MS));
         where = (await inPage(tab.id!, pageClickPoint, [action.selector, true])) as Where;
+      }
+      // In a dialog, sheet or menu that is closed (E61.22): it may be opening, so it gets the time a layer gets; then the click fails. A
+      // script click would run a control the person at the screen cannot see, and report it as done.
+      for (const started = Date.now(); !where.point && where.why === 'closed' && Date.now() - started < COVER_WAIT_MS && remaining(deadline) > COVER_RELOOK_MS; ) {
+        await new Promise((r) => setTimeout(r, COVER_RELOOK_MS));
+        where = (await inPage(tab.id!, pageClickPoint, [action.selector, true])) as Where;
+      }
+      if (!where.point && where.why === 'closed') {
+        throw new ActionError(`${action.selector} is not on screen: it is inside ${where.top || 'a dialog or menu'}, which is closed (invisible, and it ignores the mouse). Nothing was clicked. The page is not asking that question; act on what the screenshot shows, or open it first with its own control.`);
       }
       // A banner covers the element (E58.9, #1223): close it with its own close control (a real click), or scroll the element clear of
       // it, and look again, before any script click. Twice at most: a cookie bar and an app bar can both be there.

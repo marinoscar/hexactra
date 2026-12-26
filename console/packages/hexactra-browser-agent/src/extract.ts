@@ -117,11 +117,24 @@ export function extractScript(o: ExtractOptions): string {
     loaded = { container: describe(el), steps, grew: el.scrollHeight > first };
     if (o.expand) expanded += await expandAll();
   }
+  // The dialogs, sheets and menus that are closed but still laid out: transparent (fixed, absolute or a dialog) or a fixed box outside
+  // the window, and ignoring the mouse.
+  const closed = [];
+  let seenNodes = 0;
+  for (const el of scope.querySelectorAll('*')) {
+    if ((seenNodes += 1) > 20000) break;
+    const st = getComputedStyle(el);
+    if (st.pointerEvents !== 'none' || st.display === 'none' || closed.some((c) => c.contains(el))) continue;
+    const fixed = st.position === 'fixed';
+    const r = el.getBoundingClientRect();
+    const away = fixed && r.width > 0 && r.height > 0 && (r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth);
+    if (away || (parseFloat(st.opacity) <= 0.05 && (fixed || st.position === 'absolute' || el.matches('[role=dialog], [role=alertdialog], dialog')))) closed.push(el);
+  }
   const sections = [];
   for (const h of scope.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')) {
     if (sections.length >= o.maxSections) break;
     const heading = label(h);
-    if (!heading || h.getAttribute('aria-hidden') === 'true') continue;
+    if (!heading || h.getAttribute('aria-hidden') === 'true' || closed.some((c) => c.contains(h))) continue;
     const level = /^H[1-6]$/.test(h.tagName) ? Number(h.tagName[1]) : Number(h.getAttribute('aria-level')) || 2;
     const box = h.closest('section[id], [id]:not(main):not(body)');
     const selector = box && box !== scope && scope.contains(box) ? '#' + CSS.escape(box.id) : null;
@@ -140,7 +153,18 @@ export function extractScript(o: ExtractOptions): string {
     }
   }
   const lines = [];
-  for (const raw of textOf(scope).split('\\n')) {
+  let all = textOf(scope);
+  // innerText reads transparent text: what a closed layer says is taken out, as whole lines (E61.22, as the extension's pageText does).
+  for (const el of closed) {
+    const words = textOf(el).trim();
+    for (let at = words ? all.indexOf(words) : -1; at >= 0; at = all.indexOf(words, at + 1)) {
+      const end = at + words.length;
+      if ((at > 0 && !/[\\n\\t]/.test(all[at - 1])) || (end < all.length && !/[\\n\\t]/.test(all[end]))) continue;
+      all = all.slice(0, at) + all.slice(end);
+      break;
+    }
+  }
+  for (const raw of all.split('\\n')) {
     const line = raw.replace(/[ \\t\\u00a0]+/g, ' ').trim();
     if (!line) { if (lines.length && lines[lines.length - 1] !== '') lines.push(''); continue; }
     let prev = lines.length - 1;
