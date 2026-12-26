@@ -80,7 +80,8 @@ import { bindFiles, downloadsStartedHook } from './files-port';
 import { givenFilesLines } from './files/given';
 import { phoneFamily, phoneNumberGate, voiceTools } from '@marinoscar/hexactra-voice-agent';
 import { readSnapshotVoice } from './voice-availability';
-import { bindVoice } from './voice-port';
+import { givenLinkIds } from './tools/connections/given-links';
+import { bindVoice, chatMessagesOf, ownerTexts } from './voice-port';
 
 export interface BuiltRun {
   /** The harness's loop for this run: `loop.run(profile)` drives it. */
@@ -137,6 +138,8 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
   // The phone (E64.10): bound only when the snapshot says it is on. The port reads the intent step and the budget of the live context.
   const live: { ctx: HostContext | null } = { ctx: null };
   const voice = await bindVoice(d, { userId, orgId, runId: run.id, voice: readSnapshotVoice(snapshot), run, connections: s.connections.list, appRun: app !== null, live: { stepSeq: () => live.ctx?.state.seq ?? run.stepCount, tracker }, secrets: { logins: flags.savedLogins, identity: flags.savedIdentity } });
+  // The files and folders the owner gave by link: from their own text only, never the chat model's copy of it.
+  const linkIds = s.connections.list.length > 0 ? givenLinkIds(ownerTexts(run, await chatMessagesOf(d, userId, run.conversationId))) : [];
   const used = { logins: readUsedSavedLogins(run.usedSavedLogins), identity: readUsedSavedIdentity(run.usedSavedIdentity), cards: readUsedSavedCards(run.usedSavedCards) };
 
   // A run with connections opens its browser at the first call that needs one (E39.7); a run without any opened it at its start.
@@ -224,7 +227,7 @@ export async function buildRun(d: HostDeps, s: RunStart): Promise<BuiltRun> {
     ...(s.asksEveryCommit ? { asksEveryCommit: true } : {}),
     used,
     // The connections the run may use (E39.7), fixed at its start, and what it may read through them (the policy's context section).
-    connections: { list: s.connections.list, needsBrowser: s.connections.needsBrowser, lazyBrowser: s.connections.lazyBrowser, limits: { messages: context.connectionReadMessages ?? DEFAULT_CONNECTION_READ_LIMITS.messages, chars: context.connectionReadChars ?? DEFAULT_CONNECTION_READ_LIMITS.chars, ...(context.connectionFileBytes !== undefined ? { connectionFileBytes: context.connectionFileBytes } : {}) } },
+    connections: { list: s.connections.list, needsBrowser: s.connections.needsBrowser, lazyBrowser: s.connections.lazyBrowser, ...(linkIds.length > 0 ? { givenLinkIds: linkIds } : {}), limits: { messages: context.connectionReadMessages ?? DEFAULT_CONNECTION_READ_LIMITS.messages, chars: context.connectionReadChars ?? DEFAULT_CONNECTION_READ_LIMITS.chars, ...(context.connectionFileBytes !== undefined ? { connectionFileBytes: context.connectionFileBytes } : {}) } },
     flags,
     ...(web ? { web } : {}),
     ...(files ? { files } : {}),

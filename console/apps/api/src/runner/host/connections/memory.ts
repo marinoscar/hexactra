@@ -66,4 +66,6 @@ export interface RunConnectionsInfo {
   lazyBrowser: boolean;
   /** How the model is told to ask the owner which account (a chat has `ask_user`, a run `request_human`). */
   askWith?: 'request_human' | 'ask_user';
+  /** The ids of the file and folder links in the owner's own text (`given-links.ts`): one the model copied wrong by a character is put right. */
+  givenLinkIds?: readonly string[];
 }

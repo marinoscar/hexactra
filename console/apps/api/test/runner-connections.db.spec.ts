@@ -910,6 +910,46 @@ describe('the tools one by one', () => {
     expect(model.outputs[3]).toContain('The folder itself could not be opened');
   });
 
+  // #1644: the model copied the last character of the owner's folder id wrong, on every try.
+  describe('an id one character off from the link the owner gave', () => {
+    const RIGHT = '1Zq7RfTn3LkVb9XwYs2HdPc5MgJe8AuKoA';
+    const WRONG = `${RIGHT.slice(0, -1)}F`;
+    const link = (id: string) => `https://drive.google.com/drive/folders/${id}`;
+
+    it('uses the owner\'s folder and link, tells the model, and shows the right id in the step', async () => {
+      const r = await setup('link-fix', [['Work', ALL, 'read_write']], { goal: `Log the payment in a sheet in ${link(RIGHT)} and mail me the link.` });
+      const a = kit.fake.account(r.conns[0]!.id);
+      const sheet: Call = ['sheet_create', { connection: null, title: 'Log', headers: null, folder_id: link(WRONG) }];
+      const model = scriptedModel([[sheet, SEND(['a@example.test'], 'Paid', `The folder: ${link(WRONG)}`), FINISH]]);
+      expect(await kit.runner(model, fakeFabric()).advance(r.run.id, r.userId, null)).toBe('succeeded');
+      expect(a.files.find((f) => f.name === 'Log')?.parentId).toBe(link(RIGHT));
+      const sent = kit.fake.callsOf('mail.send').filter((c) => c.connectionId === r.conns[0]!.id);
+      expect(sent).toHaveLength(1);
+      expect(JSON.stringify(sent[0]!.args)).toContain(link(RIGHT));
+      expect(JSON.stringify(sent[0]!.args)).not.toContain(WRONG);
+      expect(model.outputs[0]).toContain(`the owner's was used: ${RIGHT}`);
+      const steps = await kit.prisma.runStep.findMany({ where: { runId: r.run.id }, orderBy: { seq: 'asc' } });
+      expect(steps.find((s) => s.action === 'sheet_create')?.args).toMatchObject({ folder_id: link(RIGHT) });
+      expect(steps.filter((s) => s.action === 'link_id_fixed')).toHaveLength(2);
+      expect(await kit.prisma.question.count({ where: { runId: r.run.id } })).toBe(0);
+    });
+
+    it('reads a chat\'s links from the owner\'s messages, never from the goal the chat model wrote', async () => {
+      const r = await setup('link-chat', [['Work', ALL, 'read_write']]);
+      const a = kit.fake.account(r.conns[0]!.id);
+      const sheet = (title: string): Call => ['sheet_create', { connection: null, title, headers: null, folder_id: WRONG }];
+      const run = async (said: string, goal: string, title: string) => {
+        const chat = await r.db.conversation.create({ data: { userId: r.userId, title: 'Chat' } });
+        await kit.prisma.chatMessage.create({ data: { conversationId: chat.id, role: 'user', text: said, seq: 1 } as never });
+        const row = await r.db.run.create({ data: { userId: r.userId, conversationId: chat.id, trigger: 'chat', goal } });
+        await kit.runner(scriptedModel([[sheet(title), FINISH]]), fakeFabric()).advance(row.id, r.userId, null);
+        return a.files.find((f) => f.name === title)?.parentId;
+      };
+      expect(await run(`Make a log in ${link(RIGHT)}`, `Make a log in ${link(WRONG)}`, 'Said')).toBe(RIGHT);
+      expect(await run('Make a log', `Make a log in ${link(RIGHT)}`, 'Not said')).toBe(WRONG);
+    });
+  });
+
   // E57.16 (#1150): the attachment is stored in agent storage (source `mail`) and uploaded through the same port as `upload_file`.
   describe('mail_attachment_to_browser', () => {
     const BYTES = '%PDF-secret-attachment-bytes';

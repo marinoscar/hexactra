@@ -9,11 +9,12 @@ import { contactsSearch } from './contacts';
 import { docsTools } from './docs';
 import { docsCreateFormatted } from './docs-formatted';
 import { accountFileTools } from './files';
+import { withGivenLinks } from './given-links';
 import { abilities, connectionsList } from './list';
 import { refOf } from './support';
 import { mailTools } from './mail';
 
-export const connectionTools: RunnerTool<HostContext>[] = [connectionsList, ...mailTools, ...calendarTools, ...withAfter(docsTools, 'docs_create', docsCreateFormatted), ...accountFileTools, contactsSearch];
+export const connectionTools: RunnerTool<HostContext>[] = [connectionsList, ...mailTools, ...calendarTools, ...withAfter(docsTools, 'docs_create', docsCreateFormatted), ...accountFileTools, contactsSearch].map(withGivenLinks);
 
 /** `list` with `tool` placed right after the tool named `name` (E57.31: `docs_create_formatted` beside `docs_create`). */
 function withAfter(list: RunnerTool<HostContext>[], name: string, tool: RunnerTool<HostContext>): RunnerTool<HostContext>[] {
