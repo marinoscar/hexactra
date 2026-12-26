@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Microsoft accounts for a company on Entra ID (Azure AD)** (#1638, E39.14, console 1.278.0), set up on **Administration → Google and Microsoft apps**:
+- **Microsoft accounts for a company on Entra ID (Azure AD)** (#1638, E39.14, console 1.281.0), set up on **Administration → Google and Microsoft apps**:
   - **One organization**: type the company's domain or tenant ID; accounts of any other organization are refused.
   - **A certificate instead of a client secret**: generate, download, upload in Entra, start using it. Diagnostics warns 30 days before it expires.
   - **Approval for everyone**: a button for the Entra administrator, and a link to send when that is somebody else.
