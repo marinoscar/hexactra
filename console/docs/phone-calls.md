@@ -168,7 +168,7 @@ enter a step, the trace, a span, a log or an export. Instructions that look like
 (`VOICE_INSTRUCTIONS_SECRET`): the agent never needs one there.
 
 Your text is used for calls in both languages; the agent speaks the call's language. With no text of your own, each language gets its
-shipped text, which says the caller is an AI assistant. The card warns when your text no longer says so: some states require it
+shipped text. The agent says that it is an AI only when asked, or when your text or the goal tells it to; some states require it
 ([Legal notes](#legal-notes-not-legal-advice)).
 
 Put **the call's purpose and limits in the goal**, not in the instructions: "Ask to move my appointment to any weekday afternoon next
@@ -218,7 +218,8 @@ Do not agree to any new service, plan or charge.
 ### On the line
 
 - The phone rings for up to 60 seconds; then the outcome is **no answer** (or **busy**).
-- The agent introduces itself as your instructions say. Asked whether it is a person or a machine, it says it is an AI assistant.
+- The agent says who it is calling for. It does not say that it is an AI on its own (#1646), not in a voicemail either: it does only when
+  your instructions or the goal tell it to. Asked whether it is a person or a machine, it always says it is an AI assistant.
 - **How it sounds**: it speaks at an unhurried pace in short, everyday sentences, says a brief "mm-hmm" while the other person talks,
   and stops when they start talking (the worker cuts its audio as soon as it hears them). Your own instructions can adjust the tone.
 - **The start of a call** (#1628): the other person speaks first. The agent waits until their greeting has ended and the line has been
@@ -359,7 +360,8 @@ setting is; forwarding adds an outgoing leg to each forwarded call's cost). Answ
 These notes are not legal advice. **Ask a lawyer before you use calls regularly.**
 
 - **AI disclosure.** Some states require a caller to say it is an AI or a bot in some situations, and a federal rule has been proposed.
-  The shipped instructions say the caller is an AI assistant, and the agent says so whenever asked; keep that in your own instructions.
+  The agent does not say it unless asked. When the law where you call requires it, add to your instructions: "At the start of the call,
+  say that you are an AI assistant."
 - **Recording consent.** About a dozen states, including California, Florida, Illinois, Maryland, Massachusetts, Pennsylvania and
   Washington, require every party's consent to record a call. Recording is off by default. When on, the agent does not announce
   it: getting the consent the law asks for is up to you.

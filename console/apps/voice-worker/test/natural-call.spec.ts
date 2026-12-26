@@ -4,6 +4,7 @@ import { inference } from '@livekit/agents';
 
 import { startCallSchema, VOICE_LANGUAGES } from '../src/contract';
 import { assembleInstructions, FIXED_RULES, OWNER_FENCE_OPEN } from '../src/instructions';
+import { FIXED_LINES, OPENING_REPLY } from '../src/lines';
 import { bargeInVad, sipLegOptions } from '../src/livekit/livekit-media';
 import { request } from './support';
 
@@ -34,20 +35,31 @@ describe('how to speak (#1614)', () => {
     expect(text.startsWith(t.header)).toBe(true);
   });
 
-  it('both languages carry the same eight lines: pace, backchannels, interruptions, the opening, a repeated hello, patience, noise, menus', () => {
-    expect(FIXED_RULES.en.style).toHaveLength(8);
-    expect(FIXED_RULES.es.style).toHaveLength(8);
+  it('both languages carry the same nine lines: pace, backchannels, interruptions, the opening, no volunteered AI, a repeated hello, patience, noise, menus', () => {
+    expect(FIXED_RULES.en.style).toHaveLength(9);
+    expect(FIXED_RULES.es.style).toHaveLength(9);
     expect(FIXED_RULES.en.style[1]).toMatch(/^Backchannel policy:/);
     expect(FIXED_RULES.en.style[2]).toMatch(/^Interruption policy:/);
-    expect(FIXED_RULES.en.style[6]).toMatch(/cough, music/);
-    expect(FIXED_RULES.es.style[6]).toMatch(/tos, música/);
+    expect(FIXED_RULES.en.style[7]).toMatch(/cough, music/);
+    expect(FIXED_RULES.es.style[7]).toMatch(/tos, música/);
   });
 
   it('the start of a call (#1628): one short introduction after the greeting, and a repeated hello means it was not heard', () => {
-    expect(FIXED_RULES.en.style[3]).toMatch(/^Opening policy: Let the other person greet first\..*one short sentence.*AI assistant.*wait for their answer/);
-    expect(FIXED_RULES.es.style[3]).toMatch(/^Política de apertura: deja que la otra persona salude primero\..*una sola frase corta.*asistente de IA.*espera su respuesta/);
-    expect(FIXED_RULES.en.style[4]).toMatch(/"hello" again.*did not hear you.*introduction again, slowly/);
-    expect(FIXED_RULES.es.style[4]).toMatch(/no te oyó: repite tu presentación, despacio/);
+    expect(FIXED_RULES.en.style[3]).toMatch(/^Opening policy: Let the other person greet first\..*one short sentence: a greeting and who you are calling for\..*wait for their answer/);
+    expect(FIXED_RULES.es.style[3]).toMatch(/^Política de apertura: deja que la otra persona salude primero\..*una sola frase corta: un saludo y de parte de quién llamas\..*espera su respuesta/);
+    expect(FIXED_RULES.en.style[5]).toMatch(/"hello" again.*did not hear you.*introduction again, slowly/);
+    expect(FIXED_RULES.es.style[5]).toMatch(/no te oyó: repite tu presentación, despacio/);
+  });
+
+  it('does not volunteer that it is an AI, unless the goal or the owner says so; asked, it still says yes (#1646)', () => {
+    expect(FIXED_RULES.en.style[4]).toMatch(/^Do not bring up that you are an AI yourself.*unless your goal or the owner's instructions tell you to.*If anyone asks, fixed rule 1 applies/);
+    expect(FIXED_RULES.es.style[4]).toMatch(/^No menciones por tu cuenta que eres una IA.*salvo que tu objetivo o las instrucciones del titular.*Si alguien pregunta, se aplica la regla fija 1/);
+    for (const language of VOICE_LANGUAGES) {
+      expect(FIXED_LINES[language].voicemail_frame).not.toMatch(/\bAI\b|\bIA\b|artificial/);
+      expect(OPENING_REPLY[language]).not.toMatch(/\bAI\b|\bIA\b|artificial/);
+    }
+    expect(FIXED_RULES.en.rules[0]).toMatch(/say yes: you are an AI assistant.*Never claim or imply that you are a human/);
+    expect(FIXED_RULES.es.rules[0]).toMatch(/di que sí: eres un asistente de IA/);
   });
 
   it('the style never says the agent is a person', () => {

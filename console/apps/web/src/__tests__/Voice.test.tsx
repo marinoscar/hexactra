@@ -12,7 +12,7 @@ import { AdminVoicePage } from '../pages/AdminVoicePage';
 import { ConnectionsPage } from '../pages/ConnectionsPage';
 import { usePhoneEnabled, usePhoneSettings } from '../phone/usePhoneEnabled';
 import type { VoiceAdminView, VoiceUserView } from '../voice/api';
-import { PHONE_AI_HINT, PHONE_GUIDANCE, PhoneSection } from '../voice/PhoneSection';
+import { PHONE_GUIDANCE, PhoneSection } from '../voice/PhoneSection';
 import { ConfirmProvider } from '../ui';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -51,20 +51,18 @@ describe('the Phone card', () => {
     expect(screen.queryByRole('region', { name: 'Phone' })).not.toBeInTheDocument();
   });
 
-  it('is prefilled with the shipped text, says when the text no longer mentions an AI, and saves the settings', async () => {
+  it('is prefilled with the shipped text and saves the settings', async () => {
     const host = mount(<PhoneSection view={USER} />, ['connections:read', 'connections:write'], {
       'PUT /voice/settings': (r: TestApiRequest) => ({ ...USER, settings: { ...USER.settings, ...(r.body as object) } }),
     });
     const box = screen.getByLabelText('Instructions for the phone agent');
     expect(box).toHaveValue(DEFAULT_PHONE_INSTRUCTIONS.en);
     expect(screen.getByText(new RegExp(PHONE_GUIDANCE.replace(/\./g, '\\.')))).toBeInTheDocument();
-    expect(screen.queryByText(PHONE_AI_HINT)).not.toBeInTheDocument();
     // Spanish swaps the shipped text.
     fireEvent.mouseDown(screen.getByLabelText('Default language'));
     fireEvent.click(await screen.findByRole('option', { name: 'Spanish' }));
     expect(box).toHaveValue(DEFAULT_PHONE_INSTRUCTIONS.es);
     fireEvent.change(box, { target: { value: 'Be brief and friendly.' } });
-    expect(screen.getByText(PHONE_AI_HINT)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Number to transfer calls to'), { target: { value: '555-01' } });
     expect(screen.getByRole('button', { name: 'Save phone settings' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Number to transfer calls to'), { target: { value: '(555) 555-0142' } });

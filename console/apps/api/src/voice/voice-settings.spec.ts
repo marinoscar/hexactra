@@ -4,7 +4,7 @@
 // counts and timings only, and a remedy for every code a voice stage can return.
 import { Logger } from '@nestjs/common';
 import { DIAGNOSTIC_REMEDIES } from '@app/shared';
-import { DEFAULT_PHONE_INSTRUCTIONS, mentionsAi, PHONE_INSTRUCTIONS_MAX } from '@app/shared/phone-instructions';
+import { DEFAULT_PHONE_INSTRUCTIONS, PHONE_INSTRUCTIONS_MAX } from '@app/shared/phone-instructions';
 
 import type { DiagnosticReport } from '../diagnostics/diagnostic-report';
 import { SecretBytes } from '../secrets/secrets-provider.port';
@@ -323,14 +323,12 @@ describe('voice diagnostics', () => {
 });
 
 describe('the shipped phone instructions', () => {
-  it('disclose the AI in both languages, within the cap; the hint fires when the text no longer does', () => {
-    for (const t of Object.values(DEFAULT_PHONE_INSTRUCTIONS)) {
-      expect(mentionsAi(t)).toBe(true);
-      expect(t.length).toBeLessThanOrEqual(PHONE_INSTRUCTIONS_MAX);
-    }
-    expect(mentionsAi('Be warm and brief. Maintain a polite tone.')).toBe(false);
-    expect(mentionsAi('Hola, soy una compañía.')).toBe(false);
-    expect(mentionsAi('Say you are an artificial intelligence.')).toBe(true);
-    expect(mentionsAi('Di que eres una IA.')).toBe(true);
+  it('do not make the agent volunteer that it is an AI, say yes when asked, and fit the cap (#1646)', () => {
+    const { en, es } = DEFAULT_PHONE_INSTRUCTIONS;
+    expect(en).toMatch(/At the start of the call, say that you are calling for me/);
+    expect(es).toMatch(/Al empezar la llamada, di que llamas de mi parte/);
+    // The one mention left is the answer to a question.
+    for (const line of [...en.split('\n'), ...es.split('\n')].filter((l) => /\b(AI|IA)\b/.test(l))) expect(line).toMatch(/If you are asked|Si te preguntan/);
+    for (const t of [en, es]) expect(t.length).toBeLessThanOrEqual(PHONE_INSTRUCTIONS_MAX);
   });
 });
