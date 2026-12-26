@@ -18,7 +18,9 @@
 //!
 //! The extension never types or clicks on this path: it says where the
 //! element is on the screen and checks (`os_begin`, `os_target`, `os_check`,
-//! `os_end`, all through `chrome.scripting` and `chrome.tabs`). Before every
+//! `os_boxes`, `os_end`, all through `chrome.scripting` and `chrome.tabs`).
+//! A code split into boxes (#1640) is typed as a group: the site moves the
+//! focus from box to box, so each character waits for its own box. Before every
 //! character: the origin the value was released for, the tab in front, the
 //! field focused, and the X keyboard focus in a window of the session's
 //! Chrome process. Once a character went out, nothing falls back to another
@@ -56,6 +58,15 @@ pub const SEEN_POLLS: (usize, u64) = (30, 50);
 /// The OS clicks aimed before the agent gives up and lets the browser's mouse click (`pointer_missed`): the first, and one more after
 /// learning the viewport's exact place on the screen and reading the element's place again.
 pub const AIMS: usize = 2;
+
+/// The longest text that can be a code split into boxes (#1640; `pageCodeBoxes` in the extension).
+const MAX_CODE_CHARS: usize = 12;
+/// How many times, and how often in ms, a code box is asked for its focus before the extension focuses it by script: the first box
+/// after the click, and the next one while the site moves the focus itself (#1640).
+const BOX_FOCUS_POLLS: (usize, u64) = (20, 60);
+const BOX_ADVANCE_POLLS: usize = 8;
+/// After the last character of a code, before the boxes are checked, in ms.
+const BOX_SETTLE_MS: u64 = 200;
 
 /// How the extension answers a step for a tab that is not there (`resolveTab`).
 pub const NO_TAB: &str = "no tab with id";
@@ -632,6 +643,140 @@ impl Run<'_> {
         }
     }
 
+    /// How many boxes the field is split into for a text of `chars`
+    /// characters (#1640), emptied and ready; 0: not split, or an extension
+    /// that does not know the step, and the field is typed as any other.
+    async fn code_boxes(
+        &mut self,
+        selector: &str,
+        chars: usize,
+        expect: Option<&str>,
+    ) -> Result<u64, Stop> {
+        let mut ask =
+            json!({"type": "os_boxes", "op": "prepare", "selector": selector, "chars": chars});
+        if let Some(o) = expect {
+            ask["expect_origin"] = json!(o);
+        }
+        match self.step(ask).await {
+            Ok(v) => Ok(v["group"].as_u64().unwrap_or(0)),
+            Err(e) if e.starts_with("origin_mismatch") => Err(Stop::Refuse(e)),
+            Err(_) => Ok(0),
+        }
+    }
+
+    /// The box of character number `at` has the focus. The site's own
+    /// advance is waited for (`polls` looks); a widget that does not
+    /// advance has the box focused by script, once. Focus on anything outside the
+    /// group is never taken back.
+    async fn wait_box(
+        &mut self,
+        selector: &str,
+        chars: usize,
+        at: usize,
+        polls: usize,
+        expect: Option<&str>,
+    ) -> Result<(), Stop> {
+        // The last look but one focuses it by script, the last one confirms.
+        for look in 0..polls + 2 {
+            let by_script = look == polls;
+            // The origin, the tab in front and the window's focus, as before every key.
+            self.guard(None, expect, false).await?;
+            let mut ask = json!({
+                "type": "os_boxes", "op": "at", "selector": selector, "chars": chars, "at": at, "focus": by_script,
+            });
+            if let Some(o) = expect {
+                ask["expect_origin"] = json!(o);
+            }
+            let v = self.step(ask).await.map_err(refusal_or_fallback)?;
+            match v["where"].as_str() {
+                Some("here") => return Ok(()),
+                Some("near") => self.d.pause(BOX_FOCUS_POLLS.1).await,
+                _ => break,
+            }
+        }
+        Err(Stop::Fallback("field_not_focused".into()))
+    }
+
+    /// Type a code into the group of boxes `code_boxes` prepared (#1640):
+    /// a real click, then one character at a time, each only while the box
+    /// it belongs to has the focus. Then the whole group is checked in the
+    /// page. The result holds counts only.
+    async fn type_code_boxes(
+        &mut self,
+        selector: &str,
+        text: &str,
+        boxes: u64,
+        submit: bool,
+        expect: Option<&str>,
+    ) -> Result<Value, Stop> {
+        let n = text.chars().count();
+        self.click(&Target::Selector(selector), expect).await?;
+        for (typed, ch) in text.chars().enumerate() {
+            let pause = KEY_PAUSE_MS.0
+                + (self.d.random() * (KEY_PAUSE_MS.1 - KEY_PAUSE_MS.0) as f64) as u64;
+            self.d.pause(pause).await;
+            let polls = if typed == 0 {
+                BOX_FOCUS_POLLS.0
+            } else {
+                BOX_ADVANCE_POLLS
+            };
+            match self.wait_box(selector, n, typed, polls, expect).await {
+                Ok(()) => {}
+                Err(Stop::Fallback(_)) if typed > 0 => {
+                    return Err(Stop::Refuse(FIELD_LOST_FOCUS.into()))
+                }
+                Err(e) => return Err(e),
+            }
+            let mut buf = [0u8; 4];
+            if let Err(e) = self.d.type_text(ch.encode_utf8(&mut buf)).await {
+                return if typed > 0 {
+                    Err(Stop::Refuse(FIELD_LOST_FOCUS.into()))
+                } else {
+                    Err(Stop::Fallback(format!("keys:{e}")))
+                };
+            }
+        }
+        // A site that submits on the last character has a moment to begin.
+        self.d.pause(BOX_SETTLE_MS).await;
+        let mut check = json!({
+            "type": "os_boxes", "op": "verify", "selector": selector, "text": text, "focus_last": submit,
+        });
+        if let Some(o) = expect {
+            check["expect_origin"] = json!(o);
+        }
+        let v = self.step(check).await.map_err(Stop::Refuse)?;
+        if v["gone"] == json!(true) {
+            // The page moved on by itself: nothing left to check or submit.
+            return Ok(json!({"gone": true}));
+        }
+        let filled = v["filled"].as_u64().unwrap_or(0);
+        if v["matched"] != json!(true) {
+            return Err(Stop::Refuse(format!(
+                "the code field has {boxes} boxes and took {filled} of {n} characters"
+            )));
+        }
+        let mut out = json!({"boxes": boxes, "filled": filled});
+        if submit {
+            match self
+                .wait_box(selector, n, n - 1, 0, expect)
+                .await
+            {
+                Ok(()) => {}
+                Err(Stop::Refuse(e)) => return Err(Stop::Refuse(e)),
+                Err(Stop::Fallback(_)) => {
+                    return Err(Stop::Refuse(
+                        "typed with the node's keyboard, but the field lost the focus before Enter: nothing was submitted".into(),
+                    ))
+                }
+            }
+            self.d.run(os_input::key_args(&["Return"])).await.map_err(|_| {
+                Stop::Refuse("typed with the node's keyboard; the Enter that submits could not be pressed".into())
+            })?;
+            out["submitted"] = json!("os");
+        }
+        Ok(out)
+    }
+
     async fn guard(
         &mut self,
         selector: Option<&str>,
@@ -1072,6 +1217,15 @@ impl OsSignIn {
         if left < needed {
             return Err(Stop::Fallback("no_time".into()));
         }
+        // A code split into boxes (#1640): the site moves the focus from box to box, so the group is typed, not one field.
+        if (2..=MAX_CODE_CHARS).contains(&n) {
+            let boxes = run.code_boxes(selector, n, expect).await?;
+            if boxes > 0 {
+                return run
+                    .type_code_boxes(selector, text, boxes, submit, expect)
+                    .await;
+            }
+        }
         // 3. A real click on the field, where a person clicks it. A busy page
         //    (a bot sensor on every event) gives the field its focus late:
         //    wait for it, and click once more before giving up (#1379).
@@ -1272,6 +1426,80 @@ mod tests {
         /// Focus checks the script focus holds for (then the field loses it).
         script_holds: usize,
         scripted_checks: Mutex<usize>,
+        /// A code field split into boxes (#1640): `None` answers `os_boxes` as an older extension.
+        boxes: Mutex<Option<Boxes>>,
+    }
+
+    /// The fake code widget: which box has the focus, and what each key did to it.
+    #[derive(Clone)]
+    struct Boxes {
+        held: Vec<String>,
+        /// The focused box; `None` when something outside the group has the focus.
+        focus: Option<usize>,
+        /// The site moves the focus on when a box is full.
+        advances: bool,
+        /// Keys after which something outside the group takes the focus.
+        away_after: usize,
+        /// The page submits by itself on the last character.
+        submits: bool,
+        gone: bool,
+        /// Keys pressed, and boxes focused by script.
+        keys: usize,
+        scripted: usize,
+    }
+
+    impl Boxes {
+        fn new(n: usize) -> Self {
+            Boxes {
+                held: vec![String::new(); n],
+                focus: Some(0),
+                advances: true,
+                away_after: usize::MAX,
+                submits: false,
+                gone: false,
+                keys: 0,
+                scripted: 0,
+            }
+        }
+        fn key(&mut self, ch: &str) {
+            self.keys += 1;
+            if let Some(i) = self.focus {
+                if self.held[i].is_empty() {
+                    self.held[i] = ch.into();
+                }
+                if self.advances && i + 1 < self.held.len() {
+                    self.focus = Some(i + 1);
+                }
+                if self.submits && i + 1 == self.held.len() {
+                    self.gone = true;
+                }
+            }
+            if self.keys >= self.away_after {
+                self.focus = None;
+            }
+        }
+        fn answer(&mut self, step: &Value) -> Value {
+            match step["op"].as_str().unwrap() {
+                "prepare" => json!({"group": self.held.len()}),
+                "at" => {
+                    let at = step["at"].as_u64().unwrap() as usize;
+                    if step["focus"] == json!(true) && self.focus.is_some_and(|f| f != at) {
+                        self.scripted += 1;
+                        self.focus = Some(at);
+                    }
+                    json!({"where": match self.focus {
+                        Some(f) if f == at => "here",
+                        Some(_) => "near",
+                        None => "away",
+                    }})
+                }
+                _ if self.gone => json!({"gone": true}),
+                _ => {
+                    let held = self.held.concat();
+                    json!({"boxes": self.held.len(), "filled": held.len(), "matched": step["text"] == json!(held)})
+                }
+            }
+        }
     }
 
     fn fakes() -> (FakeBrowser, FakeDesk) {
@@ -1291,9 +1519,11 @@ mod tests {
                 scripted: Mutex::new(false),
                 script_holds: usize::MAX,
                 scripted_checks: Mutex::new(0),
+                boxes: Mutex::new(None),
             },
             FakeDesk {
                 world,
+                widget: None,
                 calls: Mutex::new(Vec::new()),
                 typed: Mutex::new(String::new()),
                 unavailable: false,
@@ -1423,6 +1653,10 @@ mod tests {
                         okv(json!({"found": true, "focused": f}))
                     }
                 },
+                "os_boxes" => match self.boxes.lock().unwrap().as_mut() {
+                    None => err("unsupported action os_boxes".into()),
+                    Some(g) => okv(g.answer(&step)),
+                },
                 "os_end" => okv(json!({"released": true, "attached_during": false})),
                 other => err(format!("unexpected {other}")),
             }
@@ -1431,6 +1665,8 @@ mod tests {
 
     struct FakeDesk {
         world: Shared,
+        /// The code widget the keys reach (#1640).
+        widget: Option<std::sync::Arc<FakeBrowser>>,
         calls: Mutex<Vec<String>>,
         typed: Mutex<String>,
         unavailable: bool,
@@ -1496,6 +1732,11 @@ mod tests {
         async fn type_text(&self, text: &str) -> Result<(), String> {
             self.calls.lock().unwrap().push("TYPE".into());
             self.typed.lock().unwrap().push_str(text);
+            if let Some(b) = &self.widget {
+                if let Some(g) = b.boxes.lock().unwrap().as_mut() {
+                    g.key(text);
+                }
+            }
             Ok(())
         }
         async fn pause(&self, _ms: u64) {}
@@ -2053,6 +2294,127 @@ mod tests {
             .any(|c| c.starts_with("mousedown")));
         // The debugger is given back before the extension types it its own way.
         assert_eq!(b.kinds().last().unwrap(), "os_end");
+    }
+
+    const CODE: &str = "585774";
+
+    fn code_type(submit: bool) -> RemoteAction {
+        RemoteAction::Type {
+            selector: "#digit1".into(),
+            text: CODE.into(),
+            clear: true,
+            submit,
+            sensitive: true,
+            expect_origin: Some("https://signin.example.test".into()),
+            tab_id: Some(7),
+        }
+    }
+
+    /// Type the code into a widget; the browser, the desktop and the result.
+    async fn type_code(
+        g: Boxes,
+        submit: bool,
+    ) -> (std::sync::Arc<FakeBrowser>, FakeDesk, OperationResult) {
+        let (b, mut d) = fakes();
+        *b.boxes.lock().unwrap() = Some(g);
+        let b = std::sync::Arc::new(b);
+        d.widget = Some(b.clone());
+        let Outcome::Done(r) = OsSignIn::new()
+            .run("default", &*b, &d, &code_type(submit), deadline())
+            .await
+        else {
+            panic!("fell back");
+        };
+        assert_eq!(b.kinds().last().unwrap(), "os_end");
+        // Neither the answer nor an argument vector holds the code.
+        assert!(!format!("{r:?}").contains(CODE));
+        assert!(d.calls.lock().unwrap().iter().all(|c| !c.contains(CODE)));
+        (b, d, r)
+    }
+
+    fn widget(b: &FakeBrowser) -> Boxes {
+        b.boxes.lock().unwrap().clone().unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_code_split_into_boxes_is_typed_whole_when_the_site_moves_the_focus() {
+        // #1640: the focus left the first box after one digit, as it should, and the rest was refused.
+        let (b, d, r) = type_code(Boxes::new(6), true).await;
+        assert!(r.ok, "{:?}", r.error);
+        let v = r.result.unwrap();
+        assert_eq!(v["method"], "os");
+        assert_eq!((&v["boxes"], &v["filled"]), (&json!(6), &json!(6)));
+        assert_eq!(v["submitted"], "os");
+        assert_eq!(widget(&b).held.concat(), CODE);
+        assert_eq!(widget(&b).scripted, 0);
+        let calls = d.calls.lock().unwrap().clone();
+        assert_eq!(calls.last().unwrap(), "key --clearmodifiers -- Return");
+        assert_eq!(d.presses(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_code_goes_box_by_box_when_the_site_does_not_move_the_focus() {
+        let mut g = Boxes::new(6);
+        g.advances = false;
+        let (b, _d, r) = type_code(g, false).await;
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(widget(&b).held.concat(), CODE);
+        assert_eq!(widget(&b).scripted, 5);
+    }
+
+    #[tokio::test]
+    async fn a_code_aimed_at_a_middle_box_starts_in_the_first_one() {
+        let mut g = Boxes::new(6);
+        g.focus = Some(2);
+        let (b, _d, r) = type_code(g, false).await;
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(widget(&b).held.concat(), CODE);
+    }
+
+    #[tokio::test]
+    async fn a_page_that_submits_itself_on_the_last_digit_gets_no_enter() {
+        let mut g = Boxes::new(6);
+        g.submits = true;
+        let (b, d, r) = type_code(g, true).await;
+        assert!(r.ok, "{:?}", r.error);
+        assert_eq!(r.result.unwrap()["gone"], true);
+        assert_eq!(widget(&b).held.concat(), CODE);
+        assert!(!d
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.ends_with("Return")));
+    }
+
+    #[tokio::test]
+    async fn focus_that_leaves_the_code_boxes_part_way_refuses_the_rest() {
+        let mut g = Boxes::new(6);
+        g.away_after = 2;
+        let (b, d, r) = type_code(g, true).await;
+        assert!(!r.ok);
+        assert_eq!(r.error.as_deref(), Some(FIELD_LOST_FOCUS));
+        assert_eq!(d.typed.lock().unwrap().chars().count(), 2);
+        assert_eq!(widget(&b).scripted, 0);
+    }
+
+    #[tokio::test]
+    async fn code_boxes_that_do_not_keep_the_code_are_reported_in_counts() {
+        let mut g = Boxes::new(6);
+        // The last box refuses its digit.
+        g.held[5] = "x".into();
+        let (_b, d, r) = type_code(g, true).await;
+        assert!(!r.ok);
+        assert!(r
+            .error
+            .unwrap()
+            .starts_with("the code field has 6 boxes and took "));
+        assert!(!d
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.ends_with("Return")));
     }
 
     #[tokio::test]

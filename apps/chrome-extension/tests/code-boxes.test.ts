@@ -257,3 +257,67 @@ describe('fields that are not code boxes are typed as before', () => {
     expect(held()).toBe(CODE);
   });
 });
+
+// The node types the keys itself (E61.21, #1640): the extension finds the group, says whose box has the focus, and checks the result.
+describe('os_boxes: the group for the node keyboard', () => {
+  const at = (n: number, focus = false) => handleRequest(req({ type: 'os_boxes', op: 'at', selector: '#txtCode1', chars: 6, at: n, focus, expect_origin: HERE, tab_id: 1 }));
+
+  it('finds the group and empties it; a plain field is no group', async () => {
+    sixBoxes();
+    boxes()[2].value = '9';
+    const prep = (selector: string) => handleRequest(req({ type: 'os_boxes', op: 'prepare', selector, chars: 6, expect_origin: HERE, tab_id: 1 }));
+    expect(await prep('#txtCode1')).toMatchObject({ ok: true, result: { group: 6 } });
+    expect(held()).toBe('');
+    document.body.innerHTML = '<input id="otp" maxlength="6" value="kept"><input id="pw" type="password">';
+    expect(await prep('#otp')).toMatchObject({ ok: true, result: { group: 0 } });
+    expect(await prep('#pw')).toMatchObject({ ok: true, result: { group: 0 } });
+    expect((document.getElementById('otp') as HTMLInputElement).value).toBe('kept');
+  });
+
+  it('says where the focus is, and gives a box the focus only from inside the group or from nowhere', async () => {
+    sixBoxes();
+    boxes()[0].focus();
+    expect((await at(0)).result).toEqual({ where: 'here' });
+    expect((await at(1)).result).toEqual({ where: 'near' });
+    expect(document.activeElement).toBe(boxes()[0]);
+    expect((await at(1, true)).result).toEqual({ where: 'here' });
+    boxes()[1].blur();
+    expect((await at(2)).result).toEqual({ where: 'near' });
+    const go = document.getElementById('go')!;
+    go.focus();
+    expect((await at(2, true)).result).toEqual({ where: 'away' });
+    expect(document.activeElement).toBe(go);
+  });
+
+  it('finds the focus in boxes inside an open shadow root', async () => {
+    document.body.innerHTML = '<x-code id="host"></x-code>';
+    const root = document.getElementById('host')!.attachShadow({ mode: 'open' });
+    root.innerHTML = '<div>' + '<input maxlength="1">'.repeat(6) + '</div>';
+    (globalThis as unknown as Record<string, unknown>).__hexactraDeep = () => root.querySelector('input');
+    const inner = root.querySelectorAll('input');
+    inner[1].focus();
+    const r = await handleRequest(req({ type: 'os_boxes', op: 'at', selector: '#host >>> input', chars: 6, at: 1, tab_id: 1 }));
+    expect(r.result).toEqual({ where: 'here' });
+  });
+
+  it('checks the whole group, in counts, and never hands the code to another page', async () => {
+    sixBoxes();
+    const verify = () => handleRequest(req({ type: 'os_boxes', op: 'verify', selector: '#txtCode1', text: CODE, expect_origin: HERE, tab_id: 1 }));
+    boxes().forEach((b, i) => (b.value = CODE[i]));
+    const r = await verify();
+    expect(r).toMatchObject({ ok: true, result: { boxes: 6, filled: 6, matched: true } });
+    expect(JSON.stringify(r)).not.toContain(CODE);
+    boxes()[5].value = '';
+    expect(await verify()).toMatchObject({ ok: true, result: { filled: 5, matched: false } });
+    chromeMock.scripting.executeScript.mockClear();
+    tab.url = 'https://elsewhere.example.test/';
+    expect((await verify()).result).toEqual({ gone: true });
+    expect(chromeMock.scripting.executeScript).not.toHaveBeenCalled();
+  });
+
+  it('refuses before the last character when the tab moved', async () => {
+    sixBoxes();
+    tab.url = 'https://elsewhere.example.test/';
+    expect((await at(3, true)).error).toMatch(/^origin_mismatch: /);
+  });
+});

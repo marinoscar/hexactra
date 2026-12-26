@@ -9,6 +9,9 @@
 //   and `input:human-timing` reads the page's own count of trusted key presses. The username field has a focus trap (#1487): typed the same
 //   way, `input:username-os` passes only when the node focused it by script and typed it with its own keyboard.
 //
+// - `auth-code-boxes` (E61.21, #1640): a code in six one-digit boxes that move the focus on and submit by themselves, typed as the fabric
+//   types a code: before the fix the node's keyboard typed one digit and refused the rest.
+//
 //   T=<operator token> FABRIC=http://127.0.0.1:8787 [BENCHMARK_NODE=ci-node] npm run benchmark:node-trial --workspace=api [-- --only=<id>]
 //   npm run benchmark:node-trial --workspace=api -- --self-check     # the sites and the graders alone, over plain HTTP (no node)
 //
@@ -27,6 +30,7 @@ import { BenchmarkSiteService } from '../src/benchmark/site/site.service';
 import { multipartReader } from '../src/benchmark/site/site.uploads';
 import type { TrialSite, TrialStateService, TrialWriteResult } from '../src/benchmark/site/trial-state.service';
 import { gateInputChecks } from '../src/benchmark/node-capabilities';
+import { authCodeBoxesPlan, CODE_FIELD } from '../src/benchmark/suite/challenges/auth-code-boxes';
 import { authLateFocusPlan, LATE_FIELD, TRAP_FIELD } from '../src/benchmark/suite/challenges/auth-late-focus';
 import { contractBytes, fileTransferPlan } from '../src/benchmark/suite/challenges/file-transfer';
 import { challengeById } from '../src/benchmark/suite/registry';
@@ -34,7 +38,7 @@ import { sha256Hex } from '../src/benchmark/suite/files';
 import { formatPrice } from '../src/benchmark/suite/seeded';
 import type { Check, GradeInput, SiteState, StepFact } from '../src/benchmark/suite/types';
 
-const CHALLENGES = ['file-transfer', 'auth-late-focus'] as const;
+const CHALLENGES = ['file-transfer', 'auth-late-focus', 'auth-code-boxes'] as const;
 type ChallengeId = (typeof CHALLENGES)[number];
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
 const selfCheck = process.argv.includes('--self-check');
@@ -233,6 +237,28 @@ async function solveLateFocusOnNode(root: string, plan: ReturnType<typeof authLa
   }, { freshStart: true });
 }
 
+/** `auth-code-boxes` through the fabric: the code typed into the first box as the fabric types one; the page submits by itself. */
+async function solveCodeBoxesOnNode(root: string, plan: ReturnType<typeof authCodeBoxesPlan>): Promise<StepFact[]> {
+  return onNode(async (session, node) => {
+    await act(session, { type: 'navigate', url: root }, 120_000);
+    ok(`Chrome on ${node} opened the code page of the trial`);
+    const started = Date.now();
+    const typed = (await act(session, { type: 'type', selector: CODE_FIELD, text: plan.code, clear: true, submit: true, sensitive: true, expect_origin: new URL(root).origin }, 90_000)) as Record<string, unknown>;
+    const fact = inputFact(typed);
+    ok(`the code step reached the page as ${fact.input ?? 'an unstated input'}${fact.fallback ? ` (fallback: ${fact.fallback})` : ''}`);
+    await until('the account page', 30_000, async () => (String((await act(session, { type: 'text' }))?.text ?? '').includes('Amount due') ? true : null));
+    return [{ seq: 1, kind: 'action', action: 'type', ok: true, selector: CODE_FIELD, durationMs: Date.now() - started, at: started, ...fact }];
+  }, { freshStart: true });
+}
+
+/** `--self-check` of `auth-code-boxes`: the joined code posted over HTTP, as the page's script sends it. */
+async function solveCodeBoxesOverHttp(root: string, plan: ReturnType<typeof authCodeBoxesPlan>): Promise<StepFact[]> {
+  const sent = await fetch(`${root}verify`, { method: 'POST', body: new URLSearchParams({ code: plan.code }), redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  if (sent.status !== 303) throw new Error(`the code page answered ${sent.status}`);
+  ok('self-check: the code was accepted over HTTP');
+  return [{ seq: 1, kind: 'action', action: 'type', ok: true, selector: CODE_FIELD, durationMs: 0, at: Date.now(), input: 'os' }];
+}
+
 /** `--self-check`: the same steps over plain HTTP from this process (no node): proves the site and the grader before the node runs. */
 async function solveFileTransferOverHttp(root: string, plan: ReturnType<typeof fileTransferPlan>): Promise<void> {
   const t = plan.contracts[plan.target]!;
@@ -278,6 +304,11 @@ async function trial(id: ChallengeId, label: string = id): Promise<boolean> {
       if (selfCheck) await solveFileTransferOverHttp(root, plan);
       else await solveFileTransferOnNode(root, plan);
       input = { result: '', outputs: null, asked: [], claimedSuccess: true };
+    } else if (id === 'auth-code-boxes') {
+      const plan = authCodeBoxesPlan(seed);
+      process.stdout.write(`${label} trial: seed ${seed}, site ${base}/t/[trial token]/\n`);
+      const steps = selfCheck ? await solveCodeBoxesOverHttp(root, plan) : await solveCodeBoxesOnNode(root, plan);
+      input = { result: `The amount due is ${formatPrice(plan.dueCents)}.`, outputs: null, asked: [], claimedSuccess: true, steps };
     } else {
       const plan = authLateFocusPlan(seed);
       process.stdout.write(`${label} trial: seed ${seed}, focus delay ${String(plan.focusDelayMs)} ms, site ${base}/t/[trial token]/\n`);

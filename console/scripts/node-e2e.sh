@@ -6,7 +6,7 @@
 # full RFB handshake (ServerInit 1920x1080) through the fabric's tunnel; a
 # takeover pauses actions; the node opens no listening port; a benchmark file
 # challenge (file-transfer) passes on the node's Chrome (#1161), and a lessons
-# sign-in (auth-late-focus) is typed with the node's own keyboard (#1392); it goes
+# sign-in (auth-late-focus) and a code in one-digit boxes (auth-code-boxes) are typed with the node's own keyboard (#1392, #1640); it goes
 # offline and comes back with its service.
 #
 #   console/scripts/node-e2e.sh        # on an Ubuntu 24.04 machine (CI runner)
@@ -101,8 +101,8 @@ pass "the node opens no listening port"
 # cannot run: that fails too, rather than report a test that did not run as passed.
 [ -n "${EXTENSION_CRX_KEY:-}" ] || fail "the benchmark trials need EXTENSION_CRX_KEY (the node's Chrome loads the extension by policy)"
 (cd "$root/console" && T="$token" FABRIC="$fabric" BENCHMARK_NODE=ci-node npm run --silent benchmark:node-trial --workspace=api) \
-  || fail "the benchmark trials (file-transfer, auth-late-focus) on the node"
-pass "file-transfer and auth-late-focus (password by the node's own keyboard) passed their graders on the node's headful Chrome"
+  || fail "the benchmark trials (file-transfer, auth-late-focus, auth-code-boxes) on the node"
+pass "file-transfer, auth-late-focus and auth-code-boxes (typed by the node's own keyboard) passed their graders on the node's headful Chrome"
 
 sudo systemctl stop hexactra-node-agent
 T="$token" FABRIC="$fabric" PHASE=offline node "$root/console/scripts/node-e2e.mjs" || fail "offline checks"
