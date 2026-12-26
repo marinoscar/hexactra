@@ -3,7 +3,7 @@ import { GatePipeline, STOPPED_TEXT, ToolRegistry, LEASE_LOST_TEXT } from '@mari
 import { executeTool } from '@marinoscar/hexactra-agent/engine';
 import { callBriefSchema } from '../src/brief';
 import { numberRefusalText, REDIAL_ASKED_TEXT, redialPrompt } from '../src/gates/phone-number';
-import { CALL_CLOSE, CALL_OPEN, CALL_OUTCOMES, CALL_SENTENCES, cleanResult, type CallOutcome } from '../src/results';
+import { briefSecretText, CALL_CLOSE, CALL_OPEN, CALL_OUTCOMES, CALL_SENTENCES, cleanResult, type CallOutcome } from '../src/results';
 import { callResult, fakeNumberKey, fakeVoicePort, fakeVoiceRun } from '../src/testing';
 import { voiceTools } from '../src/tools';
 import { phoneCall, VOICE_SPAN_ATTRS } from '../src/tools/phone-call';
@@ -68,15 +68,29 @@ describe('phone_call: the brief', () => {
   });
 
   it('never places a call whose goal or facts hold a secret', async () => {
-    for (const args of [{ goal: 'Pay with card 4111 1111 1111 1111.' }, { facts: ['token sk-abcdefghijklmnop'] }]) {
+    for (const [args, where] of [[{ goal: 'Pay with card 4111 1111 1111 1111.' }, 'the goal'], [{ facts: ['Name: Pat Doe', 'token sk-abcdefghijklmnop'] }, 'fact 2']] as const) {
       const run = fakeVoiceRun();
-      expect(await call(run, args as never)).toBe(CALL_SENTENCES.sensitive);
+      expect(await call(run, args as never)).toBe(briefSecretText({ where, kind: 'secret' }));
       expect(run.port.calls).toEqual([]);
       const rows = steps(run);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ ok: false, phase: 'done' });
       expect(JSON.stringify(rows[0])).not.toContain('4111 1111');
     }
+  });
+
+  it("uses the host's own check when it has one: a phone number passes, a refusal names the entry and the kind, never the value (#1648)", async () => {
+    const facts = ['Account phone: 555-010-0142', 'Estimate #855480683'];
+    const options = { mask: (t: string) => t.replace(/\d/g, '•'), secretIn: (t: string) => (/4111/.test(t) ? 'card' : null) };
+    const ok = fakeVoiceRun(options);
+    await call(ok, { facts } as never);
+    expect(ok.port.calls[0]).toMatchObject({ facts });
+    const no = fakeVoiceRun(options);
+    const text = await call(no, { facts: [...facts, 'Card 4111 1111 1111 1111'] } as never);
+    expect(text).toMatch(/^Refused: fact 3 looks like it holds a card number, so no call was placed\..*Take out only that and keep every other detail/);
+    expect(no.port.calls).toEqual([]);
+    expect(steps(no)[0]).toMatchObject({ ok: false, summary: 'refused: fact 3 looks like it holds a card number' });
+    expect(`${text} ${JSON.stringify(steps(no))}`).not.toContain('4111');
   });
 
   it('refuses a brief the host cannot make valid, and dials nothing', async () => {

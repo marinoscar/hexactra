@@ -6,11 +6,11 @@ import { z } from 'zod';
 
 import { defineRunnerTool, digest, type UnknownStep } from '@marinoscar/hexactra-agent';
 import { buildBrief, BRIEF_CAPS, CALL_LANGUAGES } from '../brief';
-import { holdsSecret, placeCall, VOICE_SPAN_ATTRS } from '../call';
+import { briefSecret, placeCall, VOICE_SPAN_ATTRS } from '../call';
 import type { VoiceContext } from '../context';
 import { callTarget, numberKeyOf, numberRefusalText, PHONE_NUMBER_GATE, type PhoneNumberDecision, type PhoneNumberRequest } from '../gates/phone-number';
 import { maskNumber, toE164 } from '../numbers';
-import { CALL_SENTENCES, cleanResult, formatCall, type CallOutcome } from '../results';
+import { briefSecretName, briefSecretText, CALL_SENTENCES, cleanResult, formatCall, type CallOutcome } from '../results';
 import type { VoiceToolErrorCode } from '../ports';
 
 export { VOICE_SPAN_ATTRS };
@@ -18,7 +18,7 @@ export { VOICE_SPAN_ATTRS };
 const parameters = z.object({
   to: z.string().min(3).max(40).describe('The number to call, as the owner gave it or as contacts_search shows it (a United States number)'),
   goal: z.string().min(1).max(BRIEF_CAPS.goal).describe('What the call must achieve, what you may accept and the limits (amounts, dates, what to refuse). Do not ask the caller to say it is an AI or an assistant unless the owner asked for that; it answers honestly when asked'),
-  facts: z.array(z.string().min(1).max(BRIEF_CAPS.fact)).max(BRIEF_CAPS.facts).nullable().describe('Facts the call may need (an account name, a reference, a date), one per entry; never a password, a code or a card number'),
+  facts: z.array(z.string().min(1).max(BRIEF_CAPS.fact)).max(BRIEF_CAPS.facts).nullable().describe("Facts the call may need, one per entry. The voice agent knows nothing else, so include what the other party will ask for to find the owner or call back: the name, phone number, address, email, and any order, estimate or account reference you have. Never a password, a code, a card or bank account number"),
   language: z.enum(CALL_LANGUAGES).nullable().describe("The call's language: en or es. Null: the language of the owner's goal, else the owner's default"),
 });
 
@@ -66,9 +66,10 @@ export const phoneCall = defineRunnerTool({
     if (!e164) return numberRefusalText('not_a_number');
     if (inCall.has(ctx)) return CALL_SENTENCES.oneAtATime;
     // A brief never holds a secret's value.
-    if (holdsSecret(ctx, goal) || (facts ?? []).some((f) => holdsSecret(ctx, f))) {
-      await ctx.record('action', 'phone_call', args, false, 'refused: the goal or a fact looks like it holds secret material', started);
-      return CALL_SENTENCES.sensitive;
+    const secret = briefSecret(ctx, goal, facts ?? []);
+    if (secret) {
+      await ctx.record('action', 'phone_call', args, false, `refused: ${secret.where} looks like it holds ${briefSecretName(secret.kind)}`, started);
+      return briefSecretText(secret);
     }
     const brief = buildBrief(voice, { to: e164, goal, facts: facts ?? [], language, ownerGoal: ctx.run.goal });
     if (!brief) {

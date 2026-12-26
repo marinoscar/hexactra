@@ -109,6 +109,8 @@ export interface FakeVoiceRunOptions extends FakeRunOptions<VoiceHostExt> {
   limits?: Partial<VoiceExt['limits']>;
   defaults?: Partial<VoiceExt['defaults']>;
   secretLabels?: readonly string[];
+  /** The host's own check of a brief (`VoiceExt.secretIn`). Absent: the mask decides. */
+  secretIn?: VoiceExt['secretIn'];
   /** The sensitive-pattern mask. Default: `FAKE_MASK`. */
   mask?: (text: string) => string;
   /** The host's keyed hash of a number. Default: `fakeNumberKey`; null: none bound (the package falls back to the masked number). */
@@ -131,6 +133,7 @@ export function fakeVoiceRun(options: FakeVoiceRunOptions = {}): FakeRun<VoiceHo
     limits: { ...DEFAULT_VOICE_LIMITS, ...options.limits },
     defaults: { ...DEFAULT_VOICE_DEFAULTS, ...options.defaults },
     secretLabels: options.secretLabels ?? [],
+    ...(options.secretIn ? { secretIn: options.secretIn } : {}),
     ...(options.numberKey === null ? {} : { numberKey: options.numberKey ?? fakeNumberKey }),
   };
   const stop = new AbortableControl();
