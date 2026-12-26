@@ -17,7 +17,7 @@ export { VOICE_SPAN_ATTRS };
 
 const parameters = z.object({
   to: z.string().min(3).max(40).describe('The number to call, as the owner gave it or as contacts_search shows it (a United States number)'),
-  goal: z.string().min(1).max(BRIEF_CAPS.goal).describe('What the call must achieve, what you may accept and the limits (amounts, dates, what to refuse)'),
+  goal: z.string().min(1).max(BRIEF_CAPS.goal).describe('What the call must achieve, what you may accept and the limits (amounts, dates, what to refuse). Do not ask the caller to say it is an AI or an assistant unless the owner asked for that; it answers honestly when asked'),
   facts: z.array(z.string().min(1).max(BRIEF_CAPS.fact)).max(BRIEF_CAPS.facts).nullable().describe('Facts the call may need (an account name, a reference, a date), one per entry; never a password, a code or a card number'),
   language: z.enum(CALL_LANGUAGES).nullable().describe("The call's language: en or es. Null: the language of the owner's goal, else the owner's default"),
 });

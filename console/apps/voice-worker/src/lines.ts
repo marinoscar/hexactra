@@ -20,14 +20,14 @@ export const FIXED_LINES: Readonly<Record<VoiceLanguage, Readonly<Record<FixedLi
     transfer: 'One moment, please. I am connecting you with the person I am calling for.',
     transfer_named: 'One moment, please. I am connecting you with {name}.',
     call_back: 'I need to check on that first. We will call you back. Thank you.',
-    voicemail_frame: 'Hello, this is an AI assistant calling on behalf of a customer about {reason}. We will call back. Thank you.',
+    voicemail_frame: 'Hello, I am calling on behalf of a customer about {reason}. We will call back. Thank you.',
   },
   es: {
     machine: 'Sí, soy un asistente de inteligencia artificial que llama de parte de un cliente.',
     transfer: 'Un momento, por favor. Le comunico con la persona de parte de quien llamo.',
     transfer_named: 'Un momento, por favor. Le comunico con {name}.',
     call_back: 'Primero tengo que confirmarlo. Le devolveremos la llamada. Gracias.',
-    voicemail_frame: 'Hola, le habla un asistente de inteligencia artificial que llama de parte de un cliente por {reason}. Volveremos a llamar. Gracias.',
+    voicemail_frame: 'Hola, llamo de parte de un cliente por {reason}. Volveremos a llamar. Gracias.',
   },
 };
 

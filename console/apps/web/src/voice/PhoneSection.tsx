@@ -3,8 +3,8 @@
 // the Phone switch, the instructions for the phone agent, the number to transfer calls to, the default language, the longest call and
 // hold, and what the agent does when something is outside the goal. Writes need `connections:write`.
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
-import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, MenuItem, Paper, Radio, RadioGroup, Stack, Switch, TextField, Typography } from '@mui/material';
-import { mentionsAi, PHONE_INSTRUCTIONS_MAX } from '@app/shared/phone-instructions';
+import { Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, MenuItem, Paper, Radio, RadioGroup, Stack, Switch, TextField, Typography } from '@mui/material';
+import { PHONE_INSTRUCTIONS_MAX } from '@app/shared/phone-instructions';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -17,7 +17,6 @@ const box = { p: { xs: 2, sm: 3 } } as const;
 const TOUCH = { minHeight: 44 } as const;
 
 export const PHONE_GUIDANCE = 'This is guidance. It cannot change who is called or lift the safety rules.';
-export const PHONE_AI_HINT = 'Some states require an AI caller to say so.';
 
 interface Form {
   instructions: string;
@@ -113,7 +112,7 @@ export function PhoneSection({ view: initial, onChanged }: { view: VoiceUserView
             )}
           </Stack>
           <Typography variant="body2" color="text.secondary">
-            The agent calls only a number you gave it or a contact you name, in English or Spanish, and says it is an AI if asked. Stop hangs up.
+            The agent calls only a number you gave it or a contact you name, in English or Spanish, and says it is an AI only if asked, or if your instructions tell it to. Stop hangs up.
           </Typography>
 
           <TextField
@@ -128,11 +127,6 @@ export function PhoneSection({ view: initial, onChanged }: { view: VoiceUserView
             helperText={`${PHONE_GUIDANCE} ${form.instructions.length}/${PHONE_INSTRUCTIONS_MAX}`}
             slotProps={{ htmlInput: { 'data-testid': 'phone-instructions' } }}
           />
-          {!mentionsAi(form.instructions) && (
-            <Alert severity="warning" data-testid="phone-ai-hint">
-              {PHONE_AI_HINT}
-            </Alert>
-          )}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField

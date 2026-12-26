@@ -187,7 +187,7 @@ A brief never holds a secret's value. The result is `CallResult` (`callId`, `out
 | Voice on the deployment (`voice.enabled`) | off | administrator | E64.15 (#1518) |
 | Providers and keys | Telnyx, OpenAI, LiveKit (only valid combinations offered) | administrator | E64.15 (#1518); providers E64.7 (#1510), E64.8 (#1511), E64.9 (#1512) |
 | Phone (the Phone card on the Connections page) | off until set up | owner | E64.15 (#1518) |
-| Instructions for the phone agent (free text, at most 2000) | a shipped text that includes the AI disclosure, in English and Spanish | owner; per-task override (`phoneInstructions`) | owner: E64.15 (#1518); task: E64.16 (#1519); shipped texts: E64.14 (#1517) |
+| Instructions for the phone agent (free text, at most 2000) | a shipped text, in English and Spanish; it does not volunteer that the caller is an AI (owner decision 2026-12-26, #1646) | owner; per-task override (`phoneInstructions`) | owner: E64.15 (#1518); task: E64.16 (#1519); shipped texts: E64.14 (#1517) |
 | Number to transfer calls to (`voice.transferNumber`) | none (asked at setup) | owner | E64.15 (#1518); used by E64.12 (#1515) |
 | Default language | English | owner | E64.15 (#1518), E64.14 (#1517) |
 | Longest call / longest hold | 30 / 20 minutes | owner | E64.15 (#1518); enforced by E64.9 (#1512) |
