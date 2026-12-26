@@ -12,7 +12,10 @@ import type { DiagnosticStage } from '../diagnostics/diagnostic-report';
 /** The deployment's registered app at the provider (bring your own app: the administrator creates it). */
 export interface ProviderApp {
   clientId: string;
+  /** Empty when the app signs in with a certificate. */
   clientSecret: string;
+  /** Microsoft only (E39.14): the certificate that replaces the client secret. Server side only: it holds the private key. */
+  certificate?: { privateKeyPem: string; certificatePem: string } | null;
   /** Microsoft only: `common`, `organizations`, `consumers` or a tenant id. */
   tenant?: string | null;
   /** `<APP_URL>/api/connections/callback/<provider>`: what the provider must have registered. */
@@ -116,6 +119,10 @@ export interface ScopeOptions {
   driveScope?: 'narrow' | 'full';
 }
 
+/** Refusals an adapter tells apart (E39.14 added the last three: a company's own rules). Each is a callback outcome. */
+export const REFUSAL_KINDS = ['denied', 'admin_consent_required', 'wrong_tenant', 'blocked_by_policy', 'not_assigned'] as const;
+export type RefusalKind = (typeof REFUSAL_KINDS)[number];
+
 export interface ConnectionProviderAdapter {
   readonly id: ConnectionProviderId;
   /** The least permissions the capabilities need (scopes at Google, permissions at Microsoft), from the decision record (E39.1). */
@@ -149,9 +156,15 @@ export interface ConnectionProviderAdapter {
   readonly appDiagnosticCodes?: readonly string[];
   /**
    * Optional (E39.4): tells apart the refusals the provider sends back on the authorization redirect (`error` and `error_description`):
-   * the owner declined, or an administrator has to approve the app. `null` leaves it to the generic handling.
+   * the owner declined, an administrator has to approve the app, or a rule of the organization refused. `null` leaves it to the generic handling.
    */
-  classifyAuthorizationError?(error: string, description: string | null): 'denied' | 'admin_consent_required' | null;
+  classifyAuthorizationError?(error: string, description: string | null): RefusalKind | null;
   /** Optional (E39.4): the address an administrator of the owner's organization opens to approve the app for everyone (Microsoft). */
-  adminConsentUrl?(app: ProviderApp): string | null;
+  adminConsentUrl?(app: ProviderApp, state: string): string | null;
+  /** Optional (E39.14): whether the app's tenant setting lets this account be used. Without it every account is. */
+  accountAllowed?(tenant: string | null, accountId: string): boolean;
+  /** Optional (E39.14): a domain as the id of its tenant; an id or a kind of account as it is. Null: no such tenant. Throws `OAuthClientError` when the provider could not be asked. */
+  resolveTenant?(tenant: string): Promise<string | null>;
+  /** Optional (E39.14): whether the provider accepts the app's credential, asked in a way that cannot be mistaken for another refusal. */
+  verifyCredential?(app: ProviderApp): Promise<'accepted' | 'refused' | 'unavailable'>;
 }

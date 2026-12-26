@@ -21,6 +21,10 @@ registerErrorCode({ code: 'CONNECTION_MCP_URL_REFUSED', status: 422, description
 registerErrorCode({ code: 'CONNECTION_MCP_EXISTS', status: 409, description: 'The caller already has a connection to this MCP server address.' });
 registerErrorCode({ code: 'CONNECTION_MCP_AUTH_REQUIRED', status: 409, description: 'The MCP server wants a sign-in the request did not give (or no longer accepts it). `details.oauth` is true when the server advertises OAuth.' });
 registerErrorCode({ code: 'CONNECTION_MCP_PROTOCOL', status: 502, description: 'The server did not answer in the MCP protocol this console speaks (Streamable HTTP, revisions 2025-03-26 and later).' });
+registerErrorCode({ code: 'CONNECTION_TENANT_NOT_FOUND', status: 422, description: 'Microsoft knows no organization with this domain: use a verified domain of the company, or its tenant id.' });
+registerErrorCode({ code: 'CONNECTION_TENANT_REQUIRED', status: 409, description: 'A certificate needs the app to be set to one organization (its tenant id) first.' });
+registerErrorCode({ code: 'CONNECTION_CERTIFICATE_MISSING', status: 409, description: 'No new certificate is waiting: generate one first.' });
+registerErrorCode({ code: 'CONNECTION_CERTIFICATE_REFUSED', status: 409, description: 'Microsoft Entra ID does not accept the new certificate for this app. Nothing changed: upload it to the app registration, wait a minute and try again.' });
 
 export type ConnectionErrorCode =
   | 'CONNECTION_NOT_FOUND'
@@ -40,7 +44,11 @@ export type ConnectionErrorCode =
   | 'CONNECTION_MCP_URL_REFUSED'
   | 'CONNECTION_MCP_EXISTS'
   | 'CONNECTION_MCP_AUTH_REQUIRED'
-  | 'CONNECTION_MCP_PROTOCOL';
+  | 'CONNECTION_MCP_PROTOCOL'
+  | 'CONNECTION_TENANT_NOT_FOUND'
+  | 'CONNECTION_TENANT_REQUIRED'
+  | 'CONNECTION_CERTIFICATE_MISSING'
+  | 'CONNECTION_CERTIFICATE_REFUSED';
 
 const STATUS: Record<ConnectionErrorCode, HttpStatus> = {
   CONNECTION_NOT_FOUND: HttpStatus.NOT_FOUND,
@@ -61,6 +69,10 @@ const STATUS: Record<ConnectionErrorCode, HttpStatus> = {
   CONNECTION_MCP_EXISTS: HttpStatus.CONFLICT,
   CONNECTION_MCP_AUTH_REQUIRED: HttpStatus.CONFLICT,
   CONNECTION_MCP_PROTOCOL: HttpStatus.BAD_GATEWAY,
+  CONNECTION_TENANT_NOT_FOUND: HttpStatus.UNPROCESSABLE_ENTITY,
+  CONNECTION_TENANT_REQUIRED: HttpStatus.CONFLICT,
+  CONNECTION_CERTIFICATE_MISSING: HttpStatus.CONFLICT,
+  CONNECTION_CERTIFICATE_REFUSED: HttpStatus.CONFLICT,
 };
 
 /**

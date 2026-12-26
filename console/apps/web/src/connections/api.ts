@@ -112,6 +112,12 @@ export interface TestResult {
   results: { capability: Capability; ok: boolean; code: string | null; api?: string }[];
 }
 
+export interface AppCertificate {
+  thumbprint: string;
+  expiresAt: string;
+  pem: string;
+}
+
 export interface AdminProvider {
   provider: Provider;
   displayName: string;
@@ -119,6 +125,11 @@ export interface AdminProvider {
   clientId: string | null;
   hasClientSecret: boolean;
   tenant: string | null;
+  /** Microsoft only (E39.14): the certificate the app signs in with, and the one that waits. Public parts. Absent from an older console. */
+  certificate?: { active: AppCertificate | null; next: AppCertificate | null } | null;
+  /** Microsoft only: where an Entra administrator approves the app for everyone, and the same as a link to send on. */
+  adminConsentUrl?: string | null;
+  orgApprovalUrl?: string | null;
   /** Google only (E58.4): the Drive permission the consent asks for. Null elsewhere; absent from an older console. */
   driveScope?: DriveScope | null;
   installed: boolean;
@@ -144,6 +155,8 @@ export const removeConnection = (api: PlatformApiClient, id: string) => api.dele
 
 export const getAdminApps = (api: PlatformApiClient) => api.get<AdminProvider[]>('/connections/admin/apps');
 export const saveAdminApp = (api: PlatformApiClient, provider: Provider, body: { enabled?: boolean; clientId?: string | null; clientSecret?: string; tenant?: string; driveScope?: DriveScope }) => api.put<AdminProvider[]>(`/connections/admin/apps/${provider}`, body);
+export const generateAppCertificate = (api: PlatformApiClient) => api.post<AdminProvider[]>('/connections/admin/apps/microsoft/certificate', {});
+export const activateAppCertificate = (api: PlatformApiClient) => api.post<AdminProvider[]>('/connections/admin/apps/microsoft/certificate/activate', {});
 export const removeAdminApp = (api: PlatformApiClient, provider: Provider) => api.delete<AdminProvider[]>(`/connections/admin/apps/${provider}`);
 
 

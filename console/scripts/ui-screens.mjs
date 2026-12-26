@@ -36,7 +36,7 @@
 //      run lists those endpoints.
 //
 // Options: --base <url>  --state <file>  --out <dir>  --widths 360,390
-//          --schemes light,dark  --only <name,name>  --strict (a skipped or
+//          --schemes light,dark  --scale 2 (sharp pictures for a document)  --only <name,name>  --strict (a skipped or
 //          redirected route fails the run)  --list (print the routes and exit)
 //
 // A route's options: `height` (the window's height, for a short window),
@@ -51,7 +51,8 @@
 // A route's options may carry `action: async (page) => …`, run once the page
 // has settled and before the check, to open what needs a press (a dialog, a
 // menu): the screenshot and the overflow check then include it. `viewport: true`
-// saves the window as it is seen (an open dialog) instead of the full page.
+// saves the window as it is seen (an open dialog) instead of the full page;
+// `element: (page) => locator` saves that part of the page alone.
 // `mockOnly: true` keeps a route that writes (it adds a file) out of a run against a real account.
 //
 // Playwright is the one already on the machine (`require('playwright')`); this
@@ -79,6 +80,9 @@ function goalView(name) {
     await page.waitForTimeout(300);
   };
 }
+
+/** A route's `element` (E39.14): the Microsoft card of the administrator's page. */
+const microsoftCard = (page) => page.getByRole('region', { name: 'Microsoft', exact: true });
 
 function pressButton(name) {
   return async (page) => {
@@ -308,6 +312,12 @@ export const ROUTES = [
   ['settings-connections-connect', '/settings/connections', { viewport: true, action: pressButton('Connect an account') }],
   ['settings-connections-result', '/settings/connections?connect=connected&connection=c0000000-0000-4000-8000-000000000001&missing=calendar_write'],
   ['admin-connections', '/admin/settings/connections'],
+  // Microsoft for a company on Entra ID (E39.14, #1638): the card with a certificate waiting and in use, the approval's return, and what a
+  // person sees when their organization has not approved the app.
+  ['admin-connections-microsoft', '/admin/settings/connections', { height: 5200, element: microsoftCard }],
+  ['admin-connections-microsoft-certificate', '/admin/settings/connections?state=certificate', { height: 5200, element: microsoftCard }],
+  ['admin-connections-approved', '/admin/settings/connections?connect=admin_approved', { viewport: true }],
+  ['settings-connections-approval', '/settings/connections?connect=admin_consent_required', { viewport: true }],
   // MCP servers (E39.9): the add dialog with the bearer token field, and the tool review (a changed tool, a new one, a switched-on one).
   ['settings-connections-mcp-add', '/settings/connections', {
     viewport: true,
@@ -666,7 +676,7 @@ const DEFAULT_WIDTHS = [360, 390, 768, 900, 1024, 1440];
 const DEFAULT_SCHEMES = ['light', 'dark'];
 
 function parseArgs(argv) {
-  const args = { mock: false, login: false, strict: false, list: false, base: 'http://localhost:3535', out: join(CONSOLE, '.ui-screens'), state: null, widths: DEFAULT_WIDTHS, schemes: DEFAULT_SCHEMES, only: null };
+  const args = { mock: false, login: false, strict: false, list: false, base: 'http://localhost:3535', out: join(CONSOLE, '.ui-screens'), state: null, widths: DEFAULT_WIDTHS, schemes: DEFAULT_SCHEMES, scale: 1, only: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => {
@@ -683,6 +693,7 @@ function parseArgs(argv) {
     else if (a === '--state') args.state = resolve(value());
     else if (a === '--widths') args.widths = value().split(',').map(Number).filter((n) => n > 0);
     else if (a === '--schemes') args.schemes = value().split(',');
+    else if (a === '--scale') args.scale = Number(value()) || 1;
     else if (a === '--only') args.only = value().split(',');
     else throw new Error(`unknown option ${a}`);
   }
@@ -846,6 +857,7 @@ async function main() {
     const context = await browser.newContext({
       viewport: { width, height: width < 600 ? 800 : 900 },
       colorScheme: scheme,
+      deviceScaleFactor: args.scale,
       hasTouch: width < 600,
       ...(signedIn && !args.mock ? { storageState: args.state } : {}),
     });
@@ -915,7 +927,11 @@ async function main() {
           }
           if (options.action) await options.action(page, width);
           const size = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth, tall: document.documentElement.scrollHeight, high: window.innerHeight }));
-          await page.screenshot({ path: join(args.out, `${name}-${width}-${scheme}.png`), fullPage: !options.viewport });
+          const file = join(args.out, `${name}-${width}-${scheme}.png`);
+          // A picture for a document: without the window's own scrollbar, which stays light in the dark theme.
+          if (args.scale > 1) await page.addStyleTag({ content: '::-webkit-scrollbar { display: none }' });
+          if (options.element) await options.element(page).screenshot({ path: file });
+          else await page.screenshot({ path: file, fullPage: !options.viewport });
           checked++;
           if (size.scroll > size.inner) {
             note(name, width, 'overflow');

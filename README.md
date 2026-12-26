@@ -72,7 +72,7 @@
 
 | Capability | What it means |
 |---|---|
-| **Connections** | Your Google and Microsoft accounts (mail, calendar, documents, sheets, Drive) and MCP servers over HTTPS. Mail is sent as formatted HTML. What you switch on is available to every task and chat, and a write the goal needs goes ahead; switch a capability off to stop it. Every connection has a Test and Diagnostics. See [connections](console/docs/connections.md). |
+| **Connections** | Your Google and Microsoft accounts (mail, calendar, documents, sheets, Drive) and MCP servers over HTTPS. Mail is sent as formatted HTML. What you switch on is available to every task and chat, and a write the goal needs goes ahead; switch a capability off to stop it. A company on Microsoft Entra ID (Azure AD) can limit it to its own accounts, set up from Administration. Every connection has a Test and Diagnostics. See [connections](console/docs/connections.md) and [Microsoft Entra ID for a company](console/docs/microsoft-entra.md). |
 | **Deliveries and notifications** | Results after a run to recipients you fixed, plus web notifications, email, Web Push and the Android app. Stop a run or approve a step straight from a notification. See [deliveries](console/docs/deliveries.md). |
 | **Webhooks and alerts** | Signed outbound webhooks for run and schedule events. Alerts fire for an offline browser host, a schedule failing several times in a row, or a user over a token or budget limit. |
 | **External agents** | Your own agent drives a browser through the console, and the console records it as a run: you see each step, can stop it, and answer its handoffs. |
@@ -274,7 +274,7 @@ The agent works with its owner's full powers on the owner's own machines ([VISIO
 | Product vision and architecture | [VISION.MD](VISION.MD) |
 | Console: features, layout, run it locally | [console/README.md](console/README.md) |
 | Chat, tasks and runs: the runner, the run plan, the run page, export | [console/docs/chat.md](console/docs/chat.md), [console/docs/runner.md](console/docs/runner.md), [console/docs/runs.md](console/docs/runs.md) |
-| Connections, deliveries and files | [console/docs/connections.md](console/docs/connections.md), [console/docs/deliveries.md](console/docs/deliveries.md), [console/docs/files.md](console/docs/files.md) |
+| Connections, deliveries and files | [console/docs/connections.md](console/docs/connections.md), [console/docs/microsoft-entra.md](console/docs/microsoft-entra.md), [console/docs/deliveries.md](console/docs/deliveries.md), [console/docs/files.md](console/docs/files.md) |
 | Knowledge Graph, memories and approvals | [console/docs/knowledge-graph.md](console/docs/knowledge-graph.md), [console/docs/memories.md](console/docs/memories.md), [console/docs/approvals.md](console/docs/approvals.md) |
 | Usage, cost and benchmarks | [console/docs/usage.md](console/docs/usage.md), [console/docs/benchmark.md](console/docs/benchmark.md) |
 | Console operations, capacity, VPS stack, Android app | [console/docs/runbooks/](console/docs/runbooks/) |

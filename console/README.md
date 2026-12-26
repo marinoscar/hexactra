@@ -136,6 +136,7 @@ Once per deployment, in this order. Each step links to its reference.
 | [docs/mcp-apps.md](docs/mcp-apps.md) | The in-chat cards |
 | [docs/security-hosted-clients.md](docs/security-hosted-clients.md) | The threat model |
 | [docs/connections.md](docs/connections.md) | Connections, one chapter: Google and Microsoft accounts and MCP servers, capabilities and defaults, the administrator's setup and the capability matrix, how tokens are kept, what the agent can do and the rules, the mail trigger, limits, what is not offered |
+| [docs/microsoft-entra.md](docs/microsoft-entra.md) | Microsoft Entra ID (Azure AD) for a company, with pictures: one organization, a certificate or a client secret, the administrator's approval, what people see, rotation, what is not supported |
 | [docs/deliveries.md](docs/deliveries.md) | Deliveries after a run: the four kinds, outputs, masking, recipients, retries, the report link |
 | [docs/security-connections.md](docs/security-connections.md) | Threat model for connections and deliveries: what stops each threat and what does not |
 | [docs/acceptance-connections.md](docs/acceptance-connections.md) | The owner's acceptance checklist (eleven steps) and what only a real account can confirm |
@@ -867,6 +868,8 @@ npm run ui:screens                # http://localhost:3535; --base <url> to chang
 npm run build --workspace=web
 npm run preview --workspace=web -- --port 4173 &
 npm run ui:screens -- --mock --base http://localhost:4173
+# Pictures for a document, an issue or a pull request: dark theme, sharp
+npm run ui:screens -- --mock --base http://localhost:4173 --schemes dark --scale 2 --only <route name>
 ```
 
 The saved sign-in holds your refresh cookie: never commit it. A route that needs an id (a run, a task, a host) takes the first one your account has, and a route with nothing to open is listed as not checked, never as passed (`--strict` makes that a failure). To add a page, append one line to `ROUTES` in the script (an optional `action` presses something first, such as the lightbox and the Export menu of `run-trace-lightbox` and `run-trace-export`); a route marked `mockOnly` writes when it is opened (`files-uploads` adds a file) and is never run against a real account; the enabled slices' routes are read from `apps/web/src/slices/`.

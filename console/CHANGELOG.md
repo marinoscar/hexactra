@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Microsoft accounts for a company on Entra ID (Azure AD)** (#1638, E39.14, console 1.281.0), set up on **Administration → Google and Microsoft apps**:
+  - **One organization**: type the company's domain or tenant ID; accounts of any other organization are refused.
+  - **A certificate instead of a client secret**: generate, download, upload in Entra, start using it. Diagnostics warns 30 days before it expires.
+  - **Approval for everyone**: a button for the Entra administrator, and a link to send when that is somebody else.
+  - **Clear messages** when an administrator must approve, a company rule blocks the sign-in, or the person is not assigned to the app.
+  - Guide with pictures: `docs/microsoft-entra.md`. Existing deployments keep their setting. Tested against a fake of Microsoft, not yet on a real tenant.
 - **A new chat remembers what you last chose** (#1626, console 1.276.0): Record a video, Record call audio, the machine, the browser profile and the agent policy. Allowed sites, the question before a purchase and saved cards still start at their defaults in every chat. For Record call audio the last choice wins, whether in a chat or on the Phone card.
 - **"Call Ana, she is in my contacts" works** (#1616, console 1.273.0). The agent had no way to read the owner's contacts, so it opened the browser to look for the person and for a way to call.
   - **Contacts is a new read-only switch** (`contacts_read`) on a Google or Microsoft account, with the tool `contacts_search`. Switching it on asks the provider for one more permission. **For Google, enable the People API in your Google Cloud project once**, and add the `contacts.readonly` scope on the consent screen's Data access page.
@@ -18,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A verification code split into one-digit boxes is typed whole on an unattended node** (#1640, console 1.280.3). The node's keyboard typed the first digit, the site moved the focus to the next box, and the rest was refused as "the field lost the focus", for every code. **Update the node** (`hexactra agent update`). The lessons challenge `auth-code-boxes` keeps it from coming back.
+- **A verification code split into one-digit boxes is typed whole on an unattended node** (#1640, console 1.281.1). The node's keyboard typed the first digit, the site moved the focus to the next box, and the rest was refused as "the field lost the focus", for every code. **Update the node** (`hexactra agent update`). The lessons challenge `auth-code-boxes` keeps it from coming back.
 - **A run an outside assistant leaves behind ends by itself** (#1636, console 1.277.4). A browser session ChatGPT or another assistant opened and never closed stayed "running" for days. It now ends after 60 minutes without activity. The time you take to answer a question is not counted, and nothing ends while you control the machine.
 - **Stop ends a run an outside assistant drives at once** (#1634, console 1.277.3). It waited for the assistant's next call, which might never come.
 - **Voicemail, menu and hold detection is described as it works** (#1632). The worker's call to LiveKit's answering-machine detection never started (it logged `amd_unavailable` on every call) and is removed; a voicemail, a menu and a hold are recognised by the worker's own phrase lists, as before. Nothing changes on a call.

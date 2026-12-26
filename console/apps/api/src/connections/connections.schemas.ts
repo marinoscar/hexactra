@@ -57,6 +57,9 @@ export const callbackQuerySchema = z.object({
   hd: z.string().max(255).optional(),
   session_state: z.string().max(500).optional(),
   client_info: z.string().max(2000).optional(),
+  // Microsoft, after an administrator's approval of the app (E39.14).
+  admin_consent: z.string().max(20).optional(),
+  tenant: z.string().max(100).optional(),
 });
 export class CallbackQueryDto extends createZodDto(callbackQuerySchema) {}
 
@@ -148,7 +151,7 @@ export const saveAppSchema = z
   .object({
     enabled: z.boolean().optional().describe('Whether owners may connect this provider. Off by default.'),
     clientId: z.string().trim().min(1).max(300).nullable().optional().describe('The OAuth client id of the app you registered. `null` clears it.'),
-    clientSecret: z.string().min(1).max(1000).optional().describe('The client secret. Write-only; omit it to keep the stored one.'),
+    clientSecret: z.string().min(1).max(1000).optional().describe('The client secret. Write-only; omit it to keep the stored one. Microsoft: it replaces a certificate in use.'),
     tenant: z
       .string()
       .trim()
@@ -156,7 +159,7 @@ export const saveAppSchema = z
       .max(100)
       .regex(/^[A-Za-z0-9.-]+$/)
       .optional()
-      .describe('Microsoft only: `common`, `organizations`, `consumers` or a tenant id.'),
+      .describe("Microsoft only: `common` (any account), `organizations` (any work or school account), `consumers` (personal accounts), or one organization: its tenant id or one of its domains (saved as the tenant id; `CONNECTION_TENANT_NOT_FOUND` when Microsoft does not know it). With one organization, accounts of any other are refused and those connected before are no longer used."),
     driveScope: z
       .enum(['narrow', 'full'])
       .optional()
@@ -168,6 +171,12 @@ export class SaveConnectionAppDto extends createZodDto(saveAppSchema) {}
 export const providerParamSchema = z.object({ provider: provider });
 export class ProviderParamDto extends createZodDto(providerParamSchema) {}
 
+const certificateSchema = z.object({
+  thumbprint: z.string().describe('As the Entra admin center lists it (SHA-1, upper-case hex).'),
+  expiresAt: iso,
+  pem: z.string().describe('The public certificate to upload to the app registration. Never the private key.'),
+});
+
 export const adminProviderSchema = z.object({
   provider: provider,
   displayName: z.string(),
@@ -175,6 +184,12 @@ export const adminProviderSchema = z.object({
   clientId: z.string().nullable(),
   hasClientSecret: z.boolean().describe('A client secret is stored (never returned).'),
   tenant: z.string().nullable(),
+  certificate: z
+    .object({ active: certificateSchema.nullable().describe('The certificate the app signs in with, instead of a client secret.'), next: certificateSchema.nullable().describe('Generated and waiting: upload it, then activate it.') })
+    .nullable()
+    .describe('Microsoft only (E39.14). Null elsewhere.'),
+  adminConsentUrl: z.string().nullable().describe('Microsoft only: where an Entra administrator approves the app for the whole organization; it returns to the administrator page. Null until a client id is set.'),
+  orgApprovalUrl: z.string().nullable().describe('The same approval, as a link to send to an Entra administrator who does not use this console.'),
   driveScope: z.enum(['narrow', 'full']).nullable().describe('Google only (E58.4): the Drive permission the consent asks for. Null elsewhere.'),
   installed: z.boolean().describe('The code for this provider is installed on this deployment.'),
   redirectUri: z.string().describe('The redirect URI to register at the provider for this app.'),

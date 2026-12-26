@@ -58,6 +58,12 @@ export function microsoftAccountKind(accountId: string | undefined): MicrosoftAc
   return accountId?.split(':')[0]?.toLowerCase() === CONSUMER_TENANT_ID ? 'personal' : 'work';
 }
 
+export const TENANT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The settings that name a kind of account, not one organization. */
+const SHARED_AUTHORITIES = ['common', 'organizations', 'consumers'];
+/** E39.14: the setting names one organization (a tenant id or one of its domains). */
+export const isOneOrganization = (tenant: string | null | undefined): boolean => !SHARED_AUTHORITIES.includes(authorityOf(tenant).toLowerCase());
+
 /** The authority segment for a tenant setting: `common`, `organizations`, `consumers` or a tenant id. */
 export function authorityOf(tenant: string | null | undefined): string {
   const t = (tenant ?? '').trim();
