@@ -141,11 +141,35 @@ What changes and what does not:
 
 ### Administrator setup: the Microsoft app (bring your own app)
 
-1. In the Microsoft Entra admin center (or the Azure portal) open **App registrations, New registration**. Name it. For **Supported account types** choose **Accounts in any organizational directory and personal Microsoft accounts**. (A personal Microsoft account needs an Entra tenant to register in: a free Azure sign-up creates one.)
-2. Platform **Web**, redirect URI `<console base>/api/connections/callback/microsoft` (copy it from Administration, Browser agent, Connections). `http://localhost` is accepted for development; anything else must be https.
-3. **API permissions, Add a permission, Microsoft Graph, Delegated** (never Application): `offline_access` and `User.Read` always, plus those of the capabilities you will let owners switch on: `Mail.Read`, `Mail.Send`, `Mail.ReadWrite`, `Calendars.Read`, `Calendars.ReadWrite`, `Files.Read`, `Files.ReadWrite`.
-4. **Certificates and secrets, New client secret.** Copy the **value** at once (it is shown once) and note the expiry date (at most 24 months): when it expires every connection stops refreshing at the same moment.
-5. Paste the application (client) id and the secret into the administrator page, set the **tenant** (`common` for work, school and personal accounts; `organizations`, `consumers` or a tenant id narrow it) and switch Microsoft on. Leave publisher verification alone: it is optional and out of reach for an individual.
+Everything on Hexactra's side is on one card: **Administration → Setup → Google and Microsoft apps → Microsoft**. The card shows the same steps.
+
+#### For a company on Microsoft Entra ID (formerly Azure Active Directory) (E39.14, #1638)
+
+One organization can connect: people sign in with their work account, under the company's own multi-factor and Conditional Access rules, and Hexactra reaches only what each person can reach.
+
+1. In the Microsoft Entra admin center open **App registrations, New registration**. For **Supported account types** choose **Accounts in this organizational directory only**.
+2. Platform **Web**, with the redirect URI copied from the card (`<console base>/api/connections/callback/microsoft`, https).
+3. **API permissions, Microsoft Graph, Delegated** (never Application): `offline_access`, `openid`, `email`, `profile`, `User.Read`, and those of the capabilities people will use, from the table below.
+4. On the card: paste the **application (client) ID**, choose **One organization** and type the company's domain or its directory (tenant) ID. Save. A domain is looked up at Microsoft and saved as its tenant ID.
+5. Give the app a credential, one of:
+   - **a certificate** (recommended; many companies do not allow client secrets): **Generate a certificate**, **Download certificate**, upload it in Entra under **Certificates & secrets, Certificates**, then **Start using it**. Hexactra asks Microsoft first and changes nothing if the certificate is not accepted yet;
+   - **a client secret**: create it in Entra, paste its value on the card.
+6. **Approve for the organization** opens Microsoft's approval page for an Entra administrator. If that is somebody else, **Copy the approval link** and send it; they need no Hexactra account.
+7. Optional, in Entra: **Enterprise applications, Properties, Assignment required** limits who may connect.
+8. Switch Microsoft on, save, and press **Test app setup**.
+
+What to know:
+
+- **Another organization's account is refused** (`wrong_tenant`), by the tenant in the sign-in Microsoft returns, not by the address typed.
+- **Changing the organization blocks accounts of the previous one** at their next use (`TENANT_NOT_ALLOWED`). Their sign-ins are kept, so correcting a mistyped tenant brings them back.
+- **The certificate is valid for one year.** Diagnostics (Doctor) warns 30 days before and fails once it expired. To replace it, generate a new one and repeat step 5: the old one works until the new one is accepted. Using a certificate deletes the client secret, and saving a client secret deletes the certificate in use.
+- **What a person sees when Entra says no** has its own message: an administrator must approve (with the link to send), a company rule blocked the sign-in (Conditional Access), or the person is not assigned to the app.
+
+Not supported: the national clouds (US Government GCC High and DoD, China), application (tenant-wide) permissions, shared mailboxes, a search across SharePoint sites, and signing in to the console itself with Entra.
+
+#### For any Microsoft account
+
+The same steps, with two differences: in step 1 choose **Accounts in any organizational directory and personal Microsoft accounts**, and in step 4 choose **Any Microsoft account** (saved as `common`), **Any work or school account** (`organizations`) or **Personal accounts only** (`consumers`). A certificate needs one organization, so use a client secret. Note its expiry date (at most 24 months): when it expires, every connection stops refreshing at the same moment. A deployment set up before E39.14 keeps its setting.
 
 What the console asks for, per capability (and the plain-words consent the owner reads):
 
@@ -212,7 +236,7 @@ The account's stable id is stored as `accountId` in the form **`<tenant id>:<obj
 A work or school account of another organization may be blocked from consenting until that organization's administrator approves the app (the "Need admin approval" screen), depending on its user-consent settings. The console tells this apart from the owner declining:
 
 - the redirect carries `connect=admin_consent_required` (not `denied`); the web page says an administrator must approve and that the link is on the connections page;
-- `GET /api/connections/providers` returns `adminConsentUrl` for Microsoft: the address an administrator of the owner's organization opens to approve the app for everyone (`https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=…`, built from the app and nothing personal). The owner sends it on; afterwards they connect again;
+- `GET /api/connections/providers` returns `adminConsentUrl` for Microsoft: the address an administrator of the owner's organization opens to approve the app for everyone (`https://login.microsoftonline.com/<tenant, or organizations>/v2.0/adminconsent?client_id=…`, built from the app and nothing personal). The message on the Accounts page has a **Copy the approval link** button. The administrator comes back to the console with `connect=admin_approved` or `admin_declined`, which is a message only and changes nothing here. The owner sends it on; afterwards they connect again;
 - the typed error is `ADMIN_CONSENT_REQUIRED` (`CapabilityError`, with `details.adminConsentUrl`), and at the token endpoint it is an `OAuthClientError` with `oauthError: 'admin_consent_required'`. No text from Microsoft is shown.
 
 An owner who clicked "Cancel" gets `denied` as before.
@@ -296,7 +320,7 @@ When a connection breaks, the owner reads one headline: what happened, in one se
 
 <!-- connection-problems:start (generated from packages/shared/connection-problems.js by `npm run docs:diagnostics`; do not edit) -->
 
-69 codes. Shown with Google as the provider; a fix only an administrator can make reads "Ask your administrator to fix it." to anyone else, with no button.
+70 codes. Shown with Google as the provider; a fix only an administrator can make reads "Ask your administrator to fix it." to anyone else, with no button.
 
 | Code | Chip | What happened | What to do | Button | Who |
 |---|---|---|---|---|---|
@@ -315,6 +339,7 @@ When a connection breaks, the owner reads one headline: what happened, in one se
 | `DRIVE_RECONNECT_FOR_FULL` | Needs your whole Drive | Hexactra can see only the Drive files it created or you picked. | Press Reconnect to give it your whole Drive. | Reconnect | Owner |
 | `CAPABILITY_OFF` | Switched off | This is switched off for this account. | Switch it on in "Change what it can do" if you want it used. | Change what it can do | Owner |
 | `ADMIN_CONSENT_REQUIRED` | Needs admin approval | The account's organization requires an administrator to approve Hexactra before anyone can use it. | Send the approval link from the Connect dialog to your organization's administrator, then press Reconnect. | Reconnect | Owner |
+| `TENANT_NOT_ALLOWED` | Not your organization | Your administrator allows only accounts of your organization here, and this one belongs to another. | Choose who may connect in Administration, Connections, or connect a work account of your organization. | Open admin settings | Administrator |
 | `API_DISABLED` | API off | The API it needs is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
 | `API_DISABLED_GMAIL` | API off | The Gmail API is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
 | `API_DISABLED_CALENDAR` | API off | The Google Calendar API is turned off in the administrator's Google Cloud project. | Turn it on there, then press Test. | The provider's console | Administrator |
@@ -330,7 +355,7 @@ When a connection breaks, the owner reads one headline: what happened, in one se
 | `PROVIDER_OFF` | Switched off here | This provider is switched off for this console. | Switch it on in Administration, Connections. | Open admin settings | Administrator |
 | `REDIRECT_NOT_HTTPS` | Redirect not https | Google sends people back to an address that is not https. | Set the console's public address (APP_URL) to its https address and register that redirect at the provider. | Open admin settings | Administrator |
 | `APP_URL_MISMATCH` | Redirect mismatch | The redirect address Hexactra sends differs from the address you reached it on. | Set APP_URL to the public address and register the same redirect at the provider. | Open admin settings | Administrator |
-| `TENANT_NOT_FOUND` | Tenant not found | Microsoft does not know the tenant set for Hexactra's app. | Set the tenant in Administration, Connections (common, organizations, consumers or your directory id). | Open admin settings | Administrator |
+| `TENANT_NOT_FOUND` | Tenant not found | Microsoft does not know the tenant set for Hexactra's app. | Set your company's domain or directory (tenant) id in Administration, Connections. | Open admin settings | Administrator |
 | `PICKER_KEY_MISSING` | Picker key missing | The Google file picker has no API key, so owners cannot pick files in it. | Save a browser API key restricted to the Google Picker API in Administration, Connections. | Open admin settings | Administrator |
 | `QUOTA_EXCEEDED` | Quota used up | The quota at Google is used up. | It resets later; the administrator can raise it in the provider's console. | The provider's console | Administrator |
 | `REFRESH_STALE` | Not renewed | This account's sign-in was not renewed for more than 44 hours, although a daily job should keep it fresh. | Check that the console's jobs are running. |  | Administrator |
@@ -873,7 +898,8 @@ The decision record wins where it disagrees; each of these is also in the pull r
 | `POST /api/connections/{id}/pause`, `/resume` | |
 | `POST /api/connections/{id}/test` | One cheap read call per switched-on capability: `{ results: [{ capability, ok, code }] }`, `code` a closed reason (`UNAUTHORIZED`, `FORBIDDEN`, `UNAVAILABLE`, ...) |
 | `DELETE /api/connections/{id}` | Revoke at the provider (best effort: `revoked: false` when it could not be asked), clear references from tasks and deliveries (they show "connection removed"), delete tokens and the row |
-| `GET /api/connections/admin/apps`, `PUT\|DELETE /api/connections/admin/apps/{provider}` | The administrator's apps. **No route reaches a user's connections.** |
+| `GET /api/connections/admin/apps`, `PUT\|DELETE /api/connections/admin/apps/{provider}` | The administrator's apps. Microsoft also shows `certificate` (`active`, `next`: thumbprint, expiry and the public PEM), `adminConsentUrl` and `orgApprovalUrl`. **No route reaches a user's connections.** |
+| `POST /api/connections/admin/apps/microsoft/certificate`, `…/certificate/activate` | Generate a certificate (the private key is never returned); start using it once Microsoft accepts it. `409` `CONNECTION_CERTIFICATE_REFUSED`, `CONNECTION_CERTIFICATE_MISSING`, `CONNECTION_TENANT_REQUIRED` |
 
 Other routes of the same family, each documented where it is used:
 
@@ -953,6 +979,7 @@ None of this was observed on a real account, and the pages that would settle it 
 9. The form of Graph's next links (`/users('<id>')/`, `/drives/<id>/`, `mailFolders('<id>')` are read back as the user's own `/me/...` path; a form not listed there would make a page token fail with `INVALID_INPUT`).
 10. File transfer (E57.19): that `/me/drive/items/{id}/content` answers a 302 to a pre-authenticated https address that needs no token (a 200 with the bytes is accepted too), on work and personal accounts, and a 500 MB download end to end.
 11. Saving a stored file (E57.20): `createUploadSession` under a path with rename on conflict, 10 MiB parts to the `uploadUrl` without the token, 202 with `nextExpectedRanges`, the status by GET and the cancel by DELETE, a 416 for a range already taken, on work and personal accounts, and a 300 to 500 MB upload end to end.
+12. One company on Entra ID (E39.14), tested against the fake only: that Entra accepts the certificate assertion (`PS256`, `x5t#S256`) and answers a client-credentials request for an app that has no application permission; the tenant lookup of a domain through its discovery document; the approval page's redirect (`admin_consent`, `tenant`, `state`); and the `AADSTS` codes read as a company rule, a missing assignment or a wrong tenant.
 
 Also for sender verification at Microsoft: Exchange Online often writes its own `Authentication-Results` header with no server name at all; the adapter reads a header in that form as Microsoft's, which is safe only because Microsoft prepends its own and only the topmost counts (an argument, not an observation). The well-known folder ids `INBOX` and `ARCHIVE` are neutral ids the adapter maps to Graph's aliases; a trigger's default inbox search depends on that mapping.
 

@@ -29,6 +29,8 @@ import { PROVIDER_INFO } from './provider-info';
 export const CONNECTIONS_SETTINGS_PATH = '/admin/settings/connections';
 /** An app report older than this warns. */
 export const APP_REPORT_STALE_DAYS = 30;
+/** A certificate that expires sooner than this warns (E39.14). */
+export const CERTIFICATE_WARN_DAYS = 30;
 /** The health job runs daily: older than this warns. */
 export const HEALTH_JOB_STALE_HOURS = 26;
 /** The MCP `statusReason` codes Doctor counts as a server in trouble. */
@@ -58,13 +60,18 @@ abstract class ProviderAppCheck implements DoctorCheck, OnModuleInit {
 
   constructor(
     private readonly doctor: DoctorCheckRegistry,
-    private readonly apps: ConnectionApps,
+    protected readonly apps: ConnectionApps,
     private readonly history: DiagnosticsHistory,
     private readonly diagnostics: DiagnosticsRegistry,
   ) {}
 
   onModuleInit(): void {
     this.doctor.register(this);
+  }
+
+  /** Hook: a credential about to expire (Microsoft's certificate, E39.14). */
+  protected expiring(_name: string): Promise<Pick<DoctorCheckOutcome, 'status' | 'detail' | 'remedy'> | null> {
+    return Promise.resolve(null);
   }
 
   async run(): Promise<DoctorCheckOutcome> {
@@ -83,6 +90,8 @@ abstract class ProviderAppCheck implements DoctorCheck, OnModuleInit {
       const ageDays = last ? Math.floor((this.clock() - Date.parse(last.at)) / DAY_MS) : null;
       const data = { enabled: true, configured: true, lastReport: last?.overall ?? 'none', lastReportDays: ageDays };
       if (last?.overall === 'fail') return { status: 'fail', detail: `The last test of the ${name} app failed.`, remedy: `Open Administration → Google and Microsoft apps, read the failed stage of the ${name} app and press Test after fixing it.`, data };
+      const expiring = await this.expiring(name);
+      if (expiring) return { ...expiring, data };
       if (last?.overall === 'warn') return { status: 'warn', detail: `The last test of the ${name} app warned.`, remedy: `Open Administration → Google and Microsoft apps and read the stage of the ${name} app that warned.`, data };
       if (ageDays !== null && ageDays > APP_REPORT_STALE_DAYS) return { status: 'warn', detail: `The last test of the ${name} app is ${ageDays} days old.`, remedy: `Press Test on the ${name} app in Administration → Google and Microsoft apps.`, data };
       if (!last && testable) return { status: 'warn', detail: `The ${name} app is configured but was never tested.`, remedy: `Press Test on the ${name} app in Administration → Google and Microsoft apps.`, data };
@@ -105,6 +114,18 @@ export class MicrosoftAppCheck extends ProviderAppCheck {
   readonly provider = 'microsoft' as const;
   readonly id = 'connections.microsoft_app';
   readonly label = 'Microsoft app';
+
+  protected override async expiring(name: string) {
+    const certificate = await this.apps.activeCertificate();
+    if (!certificate) return null;
+    const days = Math.floor((Date.parse(certificate.expiresAt) - this.clock()) / DAY_MS);
+    if (days >= CERTIFICATE_WARN_DAYS) return null;
+    return {
+      status: days < 0 ? ('fail' as const) : ('warn' as const),
+      detail: days < 0 ? `The certificate of the ${name} app has expired: no account can sign in or refresh.` : `The certificate of the ${name} app expires in ${plural(days, 'day')}.`,
+      remedy: 'In Administration → Google and Microsoft apps, generate a new certificate, upload it to the app registration and press Start using it.',
+    };
+  }
 }
 
 @Injectable()

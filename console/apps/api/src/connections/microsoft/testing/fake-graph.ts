@@ -11,7 +11,7 @@
 // Failures are scripted per request (`throttle`, `fail`, `failAfter`, `drop`), so retry, backoff and ambiguity are tested without a clock.
 import { Readable } from 'node:stream';
 
-import { createHash, randomUUID, type Hash } from 'node:crypto';
+import { X509Certificate, constants, createHash, randomUUID, verify, type Hash } from 'node:crypto';
 
 import { codeChallengeS256 } from '../../../oauth-client/pkce';
 import { CONSUMER_TENANT_ID } from '../microsoft.constants';
@@ -285,6 +285,10 @@ export class FakeGraph {
   scopePrefix = false;
   /** E50.11: tenants the identity platform does not know (AADSTS90002 at discovery and at the token endpoint). */
   readonly unknownTenants = new Set<string>();
+  /** E39.14: a company's domain, and its tenant id. */
+  readonly domains = new Map<string, string>();
+  /** E39.14: the certificates (PEM) uploaded to the app registration. */
+  readonly certificates: string[] = [];
   /** E50.11: how far the fake's clock (its `Date` header) is ahead of the server's. */
   clockSkewMs = 0;
 
@@ -452,13 +456,15 @@ export class FakeGraph {
     const noTenant = (): Response => respond(400, { error: 'invalid_tenant', error_description: `AADSTS90002: fake description with ${FakeGraph.CONTENT_MARKER}`, error_codes: [90002] });
     if (/^\/[^/]+\/v2\.0\/\.well-known\/openid-configuration$/.test(url.pathname) && rec.method === 'GET') {
       if (this.unknownTenants.has(tenant)) return noTenant();
-      return respond(200, { issuer: `https://${FAKE_HOSTS.login}/{tenantid}/v2.0`, authorization_endpoint: `https://${FAKE_HOSTS.login}/${tenant}/oauth2/v2.0/authorize`, token_endpoint: `https://${FAKE_HOSTS.login}/${tenant}/oauth2/v2.0/token` });
+      return respond(200, { issuer: `https://${FAKE_HOSTS.login}/${this.domains.get(tenant) ?? (/^[0-9a-f-]{36}$/i.test(tenant) ? tenant : '{tenantid}')}/v2.0`, authorization_endpoint: `https://${FAKE_HOSTS.login}/${tenant}/oauth2/v2.0/authorize`, token_endpoint: `https://${FAKE_HOSTS.login}/${tenant}/oauth2/v2.0/token` });
     }
     if (!/\/oauth2\/v2\.0\/token$/.test(url.pathname) || rec.method !== 'POST' || !rec.form) return err(404, 'NotFound');
     if (this.unknownTenants.has(tenant)) return noTenant();
     const f = rec.form;
     const bad = (error: string, codes: number[] = []): Response => respond(400, { error, error_description: `AADSTS${codes[0] ?? 0}: fake description with ${FakeGraph.CONTENT_MARKER}`, error_codes: codes });
-    if (f.client_id !== this.clientId || f.client_secret !== this.clientSecret) return respond(401, { error: 'invalid_client', error_description: 'AADSTS7000215: fake', error_codes: [7000215] });
+    if (f.client_assertion !== undefined) {
+      if (f.client_id !== this.clientId || f.client_secret !== undefined || !this.assertionAccepted(f.client_assertion, url)) return respond(401, { error: 'invalid_client', error_description: `AADSTS700027: ${FakeGraph.CONTENT_MARKER}`, error_codes: [700027] });
+    } else if (f.client_id !== this.clientId || f.client_secret !== this.clientSecret) return respond(401, { error: 'invalid_client', error_description: 'AADSTS7000215: fake', error_codes: [7000215] });
     if (f.grant_type === 'authorization_code') {
       const p = this.codes.get(f.code ?? '');
       this.codes.delete(f.code ?? '');
@@ -472,7 +478,21 @@ export class FakeGraph {
       r.live = false; // rotation: the presented token is retired
       return this.tokens(r.account, r.scopes, false);
     }
+    // The app alone: a token with no permission.
+    if (f.grant_type === 'client_credentials') return respond(200, { token_type: 'Bearer', expires_in: 3599, access_token: 'APP-ONLY-TOKEN' });
     return bad('unsupported_grant_type');
+  }
+
+  /** What Entra checks of a client assertion: an uploaded certificate, its PS256 signature, the audience, the issuer and the times. */
+  private assertionAccepted(jwt: string, url: URL): boolean {
+    const [h, c, s] = jwt.split('.');
+    const head = JSON.parse(Buffer.from(h!, 'base64url').toString()) as Record<string, unknown>;
+    const claims = JSON.parse(Buffer.from(c!, 'base64url').toString()) as Record<string, unknown>;
+    const now = Date.now() / 1000;
+    const cert = this.certificates.map((p) => new X509Certificate(p)).find((x) => createHash('sha256').update(x.raw).digest('base64url') === head['x5t#S256']);
+    if (!cert || head.alg !== 'PS256') return false;
+    if (claims.aud !== `${url.origin}${url.pathname}` || claims.iss !== this.clientId || claims.sub !== this.clientId || !claims.jti || Number(claims.exp) < now || Number(claims.nbf) > now + 5) return false;
+    return verify('sha256', Buffer.from(`${h}.${c}`), { key: cert.publicKey, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 }, Buffer.from(s!, 'base64url'));
   }
 
   private tokens(account: FakeAccount, scopes: string[], withIdToken: boolean): Response {

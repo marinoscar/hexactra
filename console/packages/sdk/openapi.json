@@ -35424,11 +35424,29 @@
               "maxLength": 2000,
               "type": "string"
             }
+          },
+          {
+            "name": "admin_consent",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            }
+          },
+          {
+            "name": "tenant",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "302": {
-            "description": "Back to the page that started the connection (`/settings/connections` by default) with `connect=connected` (plus `connection=<id>` and `missing=<capabilities the provider did not grant>`), or `connect=<reason>` (`denied`, `admin_consent_required`, `expired`, `state_invalid`, `binding_invalid`, `exchange_failed`, `account_mismatch`, `nothing_granted`, ...)."
+            "description": "Back to the page that started the connection (`/settings/connections` by default) with `connect=connected` (plus `connection=<id>` and `missing=<capabilities the provider did not grant>`), or `connect=<reason>` (`denied`, `admin_consent_required`, `wrong_tenant`, `blocked_by_policy`, `not_assigned`, `expired`, `state_invalid`, `binding_invalid`, `exchange_failed`, `account_mismatch`, `nothing_granted`, ...). An Entra administrator who approved the app for the organization comes back with `admin_approved` or `admin_declined`; that changes nothing here."
           },
           "default": {
             "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
@@ -36234,6 +36252,170 @@
           }
         ],
         "summary": "Remove a provider's app",
+        "tags": [
+          "Connections"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:write"
+          ]
+        }
+      }
+    },
+    "/api/connections/admin/apps/microsoft/certificate": {
+      "post": {
+        "description": "Makes a key and a self-signed certificate valid for one year. The private key stays encrypted on the server and is never returned; `certificate.next.pem` is the public part to upload to the app registration. What the app signs in with now does not change until the new certificate is activated. Generating again replaces the one that waits.\n\n**Requires:** authentication, plus permission `system_settings:write`.",
+        "operationId": "connectionsAdmin_generateCertificate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminProviderResponseDto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Generate a certificate for the Microsoft app",
+        "tags": [
+          "Connections"
+        ],
+        "x-rbac": {
+          "authenticated": true,
+          "roles": [],
+          "permissions": [
+            "system_settings:write"
+          ]
+        }
+      }
+    },
+    "/api/connections/admin/apps/microsoft/certificate/activate": {
+      "post": {
+        "description": "Asks Microsoft whether it accepts the certificate for this app and only then puts it in use, in place of the client secret (which is deleted) or the earlier certificate. Needs one organization as the tenant.\n\n**Requires:** authentication, plus permission `system_settings:write`.",
+        "operationId": "connectionsAdmin_activateCertificate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminProviderResponseDto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONNECTION_CERTIFICATE_REFUSED` (Microsoft does not accept it yet; nothing changed), `CONNECTION_CERTIFICATE_MISSING`, `CONNECTION_TENANT_REQUIRED` or `CONNECTION_PROVIDER_UNAVAILABLE`."
+          },
+          "503": {
+            "description": "`CONNECTION_UNAVAILABLE`: Microsoft could not be asked; nothing changed."
+          },
+          "default": {
+            "description": "Error. Every failure is rendered by the shared exception filter into this envelope; endpoint-specific data appears under `details`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT-auth": []
+          },
+          {
+            "PAT-auth": []
+          }
+        ],
+        "summary": "Start using the new certificate",
         "tags": [
           "Connections"
         ],
@@ -61876,6 +62058,10 @@
               "CONNECTION_MCP_EXISTS",
               "CONNECTION_MCP_AUTH_REQUIRED",
               "CONNECTION_MCP_PROTOCOL",
+              "CONNECTION_TENANT_NOT_FOUND",
+              "CONNECTION_TENANT_REQUIRED",
+              "CONNECTION_CERTIFICATE_MISSING",
+              "CONNECTION_CERTIFICATE_REFUSED",
               "DIAGNOSTICS_RATE_LIMITED",
               "TRY_READ_ONLY",
               "TRY_TOOL_OFF",
@@ -102829,6 +103015,97 @@
               "null"
             ]
           },
+          "certificate": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "thumbprint": {
+                            "type": "string",
+                            "description": "As the Entra admin center lists it (SHA-1, upper-case hex)."
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "description": "ISO 8601 timestamp"
+                          },
+                          "pem": {
+                            "type": "string",
+                            "description": "The public certificate to upload to the app registration. Never the private key."
+                          }
+                        },
+                        "required": [
+                          "thumbprint",
+                          "expiresAt",
+                          "pem"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The certificate the app signs in with, instead of a client secret."
+                  },
+                  "next": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "thumbprint": {
+                            "type": "string",
+                            "description": "As the Entra admin center lists it (SHA-1, upper-case hex)."
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "description": "ISO 8601 timestamp"
+                          },
+                          "pem": {
+                            "type": "string",
+                            "description": "The public certificate to upload to the app registration. Never the private key."
+                          }
+                        },
+                        "required": [
+                          "thumbprint",
+                          "expiresAt",
+                          "pem"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Generated and waiting: upload it, then activate it."
+                  }
+                },
+                "required": [
+                  "active",
+                  "next"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Microsoft only (E39.14). Null elsewhere."
+          },
+          "adminConsentUrl": {
+            "description": "Microsoft only: where an Entra administrator approves the app for the whole organization; it returns to the administrator page. Null until a client id is set.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orgApprovalUrl": {
+            "description": "The same approval, as a link to send to an Entra administrator who does not use this console.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "driveScope": {
             "anyOf": [
               {
@@ -102892,6 +103169,9 @@
           "clientId",
           "hasClientSecret",
           "tenant",
+          "certificate",
+          "adminConsentUrl",
+          "orgApprovalUrl",
           "driveScope",
           "installed",
           "redirectUri",
@@ -102920,13 +103200,13 @@
             ]
           },
           "clientSecret": {
-            "description": "The client secret. Write-only; omit it to keep the stored one.",
+            "description": "The client secret. Write-only; omit it to keep the stored one. Microsoft: it replaces a certificate in use.",
             "type": "string",
             "minLength": 1,
             "maxLength": 1000
           },
           "tenant": {
-            "description": "Microsoft only: `common`, `organizations`, `consumers` or a tenant id.",
+            "description": "Microsoft only: `common` (any account), `organizations` (any work or school account), `consumers` (personal accounts), or one organization: its tenant id or one of its domains (saved as the tenant id; `CONNECTION_TENANT_NOT_FOUND` when Microsoft does not know it). With one organization, accounts of any other are refused and those connected before are no longer used.",
             "type": "string",
             "minLength": 1,
             "maxLength": 100,

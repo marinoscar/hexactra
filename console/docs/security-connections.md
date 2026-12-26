@@ -327,6 +327,8 @@ An attacker gets the owner's browser to complete a Connect with the attacker's a
 - **State, PKCE and a browser binding.** A random `state`, an S256 PKCE verifier and an HttpOnly cookie bound to the browser that started the flow; the flow is single use and valid for 10 minutes; the callback of another browser is refused (`binding_invalid`) and changes nothing. **Tested** (`connections.db.spec.ts`, "state, PKCE and the browser binding").
 - **One account is one connection**: connecting an account twice updates it; an incremental consent signed in as another account is refused (`account_mismatch`).
 - **The redirect carries a closed outcome and no text from the provider.**
+- **One organization, when the administrator set one** (E39.14, #1638). The tenant is read from the id token Microsoft's token endpoint returned over TLS, never from the typed address, and is checked again at each use of a token: an account of another tenant is refused (`wrong_tenant`, `TENANT_NOT_ALLOWED`). **Tested** (`microsoft-organization.spec.ts`, `microsoft-connections.db.spec.ts`).
+- **The return from the administrator's approval page changes nothing.** Anyone can open that address; it shows a message and writes no row, so it is not a proof of approval.
 
 **What does not stop it**
 
@@ -335,6 +337,8 @@ An attacker gets the owner's browser to complete a Connect with the attacker's a
 ### 13. A compromised console, node or administrator
 
 **What stops it**: nothing in this epic. Whoever can run code in the API process can read decrypted tokens at the moment of use, and whoever holds `SECRETS_ENCRYPTION_KEY` and the database can read all of them. The administrator can replace the app's client id and secret, which would route new sign-ins through an app they control. The audit events `connection.app_saved` and `connection.app_removed` record it. The remedy is the same as for any deployment secret: a small number of administrators, the key apart from the data, Disconnect and removal of the app at the provider after an incident.
+
+**The Microsoft app's certificate** (E39.14): the private key is made on the server, stored like the client secret (system tier, encrypted) and never returned by a route, logged or audited; the page and the API give the public certificate only. A leaked database plus the encryption key gives the key, as it gives a client secret: remove the certificate in Entra and generate another. The app has delegated permissions only, so the key alone opens no mailbox.
 
 ## The residual risk, in plain words
 

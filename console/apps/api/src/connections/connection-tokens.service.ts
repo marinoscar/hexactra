@@ -43,6 +43,7 @@ export interface AccessTokenOptions {
 }
 
 const LIVE = ['active', 'paused'] as const;
+const TENANT_NOT_ALLOWED = 'TENANT_NOT_ALLOWED';
 
 /**
  * Refreshes the grant of a provider whose app and endpoints are not a deployment-wide adapter (an MCP server signs in with a client it
@@ -96,6 +97,7 @@ export class ConnectionTokensService {
     for (;;) {
       const row = await this.row(connectionId, userId);
       this.assertUsable(row, opts);
+      await this.assertAllowed(row);
       if (!forced) {
         const fresh = await this.freshAccess(row);
         if (fresh) return fresh;
@@ -122,6 +124,20 @@ export class ConnectionTokensService {
     if (!row) throw notFound();
     if (row.status === 'paused' && !opts.allowPaused) throw new ConnectionError('CONNECTION_PAUSED', 'This connection is paused.', { label: row.label });
     if (row.status === 'needs_reconnect' || row.status === 'revoked') throw new ConnectionError('CONNECTION_NEEDS_RECONNECT', 'This connection must be connected again.', { label: row.label, reason: row.statusReason ?? 'NEEDS_RECONNECT' });
+  }
+
+  /**
+   * E39.14: the administrator limited Microsoft to one organization and this account is of another. It is not used, and its sign-in is
+   * kept: a mistyped tenant must not wipe every grant, and the account works again when the setting allows it.
+   */
+  private async assertAllowed(row: Connection): Promise<void> {
+    if (!isProviderId(row.provider)) return;
+    if (await this.apps.accountAllowed(row.provider, row.accountId)) {
+      if (row.statusReason === TENANT_NOT_ALLOWED) await this.prisma.connection.updateMany({ where: { id: row.id, statusReason: TENANT_NOT_ALLOWED }, data: { statusReason: null } });
+      return;
+    }
+    await this.recordError(row.id, TENANT_NOT_ALLOWED);
+    throw new ConnectionError('CONNECTION_UNAVAILABLE', 'This console accepts only accounts of its own organization.', { label: row.label, reason: TENANT_NOT_ALLOWED.toLowerCase() });
   }
 
   private async freshAccess(row: Connection): Promise<string | null> {

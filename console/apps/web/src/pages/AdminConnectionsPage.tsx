@@ -3,8 +3,11 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, InputAdornment, Paper, Radio, RadioGroup, Stack, Switch, TextField, Typography } from '@mui/material';
 import { usePlatformHost } from '@marinoscar/platform-web/core';
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
-import { getAdminApps, getAdminMcp, removeAdminApp, saveAdminApp, saveAdminMcp, type AdminProvider, type DriveScope, type McpAdmin } from '../connections/api';
+import { activateAppCertificate, generateAppCertificate, getAdminApps, getAdminMcp, removeAdminApp, saveAdminApp, saveAdminMcp, type AdminProvider, type DriveScope, type McpAdmin } from '../connections/api';
+import { AppCertificateSection, OrganizationApproval, WhoMayConnect, startingTenant } from '../connections/MicrosoftOrganization';
+import { outcomeBanner } from '../connections/words';
 import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import type { DiagnosticTarget } from '../diagnostics/api';
 import { CardSkeleton, ErrorBanner, PageContainer, PageHeader, toast, useApiAction, useConfirm } from '../ui';
@@ -21,7 +24,7 @@ const hostOf = (url: string): string | null => {
   }
 };
 
-/** One provider's app: the switch, the client id, the write-only secret, the tenant (Microsoft), the redirect URI to copy and the setup checklist. */
+/** One provider's app: the switch, the client id, the write-only secret, who may connect, the certificate and the approval (Microsoft), the redirect URI to copy and the setup checklist. */
 function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvider; canWrite: boolean; onChange: (all: AdminProvider[]) => void }) {
   const { api } = usePlatformHost();
   const confirm = useConfirm();
@@ -30,7 +33,7 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
   const [enabled, setEnabled] = useState(provider.enabled);
   const [clientId, setClientId] = useState(provider.clientId ?? '');
   const [clientSecret, setClientSecret] = useState('');
-  const [tenant, setTenant] = useState(provider.tenant ?? 'common');
+  const [tenant, setTenant] = useState(startingTenant(provider));
   const [driveScope, setDriveScope] = useState<DriveScope>(provider.driveScope ?? 'full');
   const [testing, setTesting] = useState<DiagnosticTarget | null>(null);
   // Re-sync after a save or a reload, never on mount: a mount-time copy could undo a click made right after the card appeared (#1044).
@@ -38,16 +41,18 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
     setEnabled(p.enabled);
     setClientId(p.clientId ?? '');
     setClientSecret('');
-    setTenant(p.tenant ?? 'common');
+    setTenant(startingTenant(p));
     setDriveScope(p.driveScope ?? 'full');
   });
 
-  const complete = clientId.trim().length > 0 && (provider.hasClientSecret || clientSecret.length > 0);
+  const isMicrosoft = provider.provider === 'microsoft';
+  const complete = clientId.trim().length > 0 && (provider.hasClientSecret || Boolean(provider.certificate?.active) || clientSecret.length > 0);
+  const named = !isMicrosoft || tenant.trim().length > 0;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const all = await action.run('save', () =>
-      saveAdminApp(api, provider.provider, { enabled: enabled && complete, clientId: clientId.trim() || null, ...(clientSecret ? { clientSecret } : {}), ...(provider.provider === 'microsoft' ? { tenant: tenant.trim() || 'common' } : {}), ...(provider.provider === 'google' && provider.driveScope !== undefined ? { driveScope } : {}) }),
+      saveAdminApp(api, provider.provider, { enabled: enabled && complete, clientId: clientId.trim() || null, ...(clientSecret ? { clientSecret } : {}), ...(isMicrosoft ? { tenant: tenant.trim() } : {}), ...(provider.provider === 'google' && provider.driveScope !== undefined ? { driveScope } : {}) }),
     );
     if (all) {
       onChange(all);
@@ -55,10 +60,18 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
     }
   };
 
+  const certificate = async (key: 'generate' | 'activate') => {
+    const all = await action.run(key, () => (key === 'generate' ? generateAppCertificate(api) : activateAppCertificate(api)));
+    if (all) {
+      onChange(all);
+      toast(key === 'generate' ? 'Certificate generated: download it and upload it in Entra' : 'The app now signs in with the certificate');
+    }
+  };
+
   const remove = async () => {
     const ok = await confirm({
       title: `Remove the ${provider.displayName} app?`,
-      body: 'This removes the client id and secret and switches the provider off. Connected accounts stay, but cannot refresh their sign-in until an app is set again.',
+      body: 'This removes the client id, the secret and any certificate, and switches the provider off. Connected accounts stay, but cannot refresh their sign-in until an app is set again.',
       confirmLabel: 'Remove',
       destructive: true,
     });
@@ -137,11 +150,9 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
             fullWidth
             autoComplete="new-password"
             placeholder={provider.hasClientSecret ? '•••••••• (stored)' : ''}
-            helperText={provider.hasClientSecret ? 'A secret is stored. Leave this blank to keep it.' : 'Write-only: it is never shown again.'}
+            helperText={provider.certificate?.active ? 'Not used: the app signs in with a certificate. Saving a secret here replaces it.' : provider.hasClientSecret ? 'A secret is stored. Leave this blank to keep it.' : 'Write-only: it is never shown again.'}
           />
-          {provider.provider === 'microsoft' && (
-            <TextField label="Tenant" value={tenant} onChange={(e) => setTenant(e.target.value)} disabled={!canWrite} fullWidth helperText="common (work, school and personal accounts), organizations, consumers, or a tenant id." />
-          )}
+          {isMicrosoft && <WhoMayConnect value={tenant} onChange={setTenant} disabled={!canWrite} />}
           {provider.provider === 'google' && provider.driveScope !== undefined && (
             <FormControl disabled={!canWrite}>
               <FormLabel id={`${id}-drive`}>Drive permission</FormLabel>
@@ -160,23 +171,25 @@ function ProviderCard({ provider, canWrite, onChange }: { provider: AdminProvide
           )}
           <div>
             <FormControlLabel control={<Switch checked={enabled} onChange={(e) => setEnabled(e.target.checked)} disabled={!canWrite || !complete} />} label={`Let users connect ${provider.displayName}`} />
-            {!complete && <FormHelperText>Set the client id and secret first.</FormHelperText>}
+            {!complete && <FormHelperText>{isMicrosoft ? 'Set the client id and a secret or a certificate first.' : 'Set the client id and secret first.'}</FormHelperText>}
           </div>
           {canWrite && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              <Button type="submit" variant="contained" disabled={action.busy !== null} sx={TOUCH}>
+              <Button type="submit" variant="contained" disabled={action.busy !== null || !named} sx={TOUCH}>
                 Save
               </Button>
               <Button variant="outlined" startIcon={<FactCheckOutlinedIcon />} onClick={() => setTesting({ kind: 'provider_app', provider: provider.provider, name: `the ${provider.displayName} app`, host: hostOf(provider.redirectUri) })} disabled={action.busy !== null} sx={TOUCH}>
                 Test app setup
               </Button>
-              <Button color="error" onClick={() => void remove()} disabled={action.busy !== null || (!provider.clientId && !provider.hasClientSecret)} sx={TOUCH}>
+              <Button color="error" onClick={() => void remove()} disabled={action.busy !== null || (!provider.clientId && !provider.hasClientSecret && !provider.certificate?.active && !provider.certificate?.next)} sx={TOUCH}>
                 Remove the app
               </Button>
             </Stack>
           )}
         </Stack>
       </Box>
+      {isMicrosoft && <AppCertificateSection provider={provider} canWrite={canWrite} busy={action.busy !== null} onGenerate={() => void certificate('generate')} onActivate={() => void certificate('activate')} />}
+      {isMicrosoft && canWrite && <OrganizationApproval provider={provider} />}
       <DiagnosticsPanel target={testing} onClose={() => setTesting(null)} note="Checks the app's settings, the redirect address and that the provider accepts the client id and secret. No user's account is used." actions={{ provider: provider.provider, canAdmin: true }} />
     </Paper>
   );
@@ -253,6 +266,18 @@ export function AdminConnectionsPage() {
   const [providers, setProviders] = useState<AdminProvider[] | null>(null);
   const [mcp, setMcp] = useState<McpAdmin | null>(null);
   const { setError } = action;
+  // An Entra administrator who approved the app comes back with `?connect=admin_approved` (E39.14): say it once, then leave the address clean.
+  const [params, setParams] = useSearchParams();
+  const [approval, setApproval] = useState<string | null>(null);
+  useEffect(() => {
+    const outcome = params.get('connect');
+    if (!outcome) return;
+    setApproval(outcome);
+    const next = new URLSearchParams(params);
+    next.delete('connect');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
+  const banner = approval ? outcomeBanner(approval, null, []) : null;
 
   const load = useCallback(async () => {
     try {
@@ -272,6 +297,11 @@ export function AdminConnectionsPage() {
     <PageContainer width="narrow">
       <PageHeader title="Google and Microsoft apps" subtitle="The apps your users connect their Google and Microsoft accounts through (create each at the provider, then set it here), and whether they may add MCP servers." back={{ to: '/admin/settings', label: 'Administration' }} />
       <ErrorBanner error={action.error} onClose={action.clearError} onRetry={() => void load()} />
+      {banner && (
+        <Alert severity={banner.severity} onClose={() => setApproval(null)} sx={{ mb: 2 }} role="status">
+          {banner.text}
+        </Alert>
+      )}
       {providers === null && <CardSkeleton />}
       <Stack spacing={3}>
         {providers?.map((p) => (

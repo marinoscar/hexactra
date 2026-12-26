@@ -22,15 +22,16 @@ import { CAPABILITIES, CONNECT_TTL_MS, DEFAULT_RETURN_TO, MAX_CONNECTIONS_PER_US
 import { ConnectionError } from './connections.errors';
 import { CONNECTION_AUDIT, ConnectionEvents } from './connections.events';
 import { ConnectionApps } from './connection-apps.service';
+import { APPROVAL_STATES, isApprovalState } from './connections.approval';
 import { defaultLabel, uniqueLabel } from './connection-labels';
 import { ConnectionProviderRegistry } from './connection-provider.registry';
 import { ConnectionTokenStore } from './connection-token.store';
 import { capabilitiesOf } from './connection-view';
 import { DRIVE_FULL_SCOPE } from './drive-scope';
-import type { ConnectionProviderAdapter, ProviderApp, TokenSet } from './provider';
+import { REFUSAL_KINDS, type ConnectionProviderAdapter, type ProviderApp, type RefusalKind, type TokenSet } from './provider';
 
 /** What the callback tells the browser (query values on the return page): a closed set. */
-export type CallbackOutcome = 'connected' | 'state_invalid' | 'expired' | 'binding_invalid' | 'denied' | 'refused' | 'exchange_failed' | 'no_refresh_token' | 'account_mismatch' | 'nothing_granted' | 'provider_unavailable' | 'limit' | 'admin_consent_required';
+export type CallbackOutcome = 'connected' | 'state_invalid' | 'expired' | 'binding_invalid' | 'denied' | 'refused' | 'exchange_failed' | 'no_refresh_token' | 'account_mismatch' | 'nothing_granted' | 'provider_unavailable' | 'limit' | Exclude<RefusalKind, 'denied'> | 'admin_approved' | 'admin_declined';
 
 export interface CallbackResult {
   outcome: CallbackOutcome;
@@ -72,7 +73,9 @@ const sameSet = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b
 const SEEN_WINDOW_MS = 2 * 60_000;
 const SEEN_MAX = 500;
 /** The outcomes of a callback that claimed (consumed) its flow: a repeat answers the same. `binding_invalid` and `state_invalid` did not. */
-const CLAIMED_OUTCOMES: ReadonlySet<CallbackOutcome> = new Set<CallbackOutcome>(['connected', 'expired', 'denied', 'refused', 'exchange_failed', 'no_refresh_token', 'account_mismatch', 'nothing_granted', 'provider_unavailable', 'limit', 'admin_consent_required']);
+const CLAIMED_OUTCOMES: ReadonlySet<CallbackOutcome> = new Set<CallbackOutcome>(['connected', 'expired', 'denied', 'refused', 'exchange_failed', 'no_refresh_token', 'account_mismatch', 'nothing_granted', 'provider_unavailable', 'limit', ...REFUSAL_KINDS]);
+
+const refusalOf = (e: unknown): RefusalKind | null => (e instanceof OAuthClientError ? (REFUSAL_KINDS.find((k) => k === e.oauthError) ?? null) : null);
 
 /** What is recorded about a failed connect besides its reason: closed values only (#670). */
 type FailureCause = { cause?: string; oauthError?: string; status?: number; error?: string; code?: string };
@@ -189,8 +192,10 @@ export class ConnectionFlowService {
    * The callback of the authorization (public route). Never throws for a bad request: it answers with a closed outcome the
    * controller puts on the redirect to the return page. Never echoes the provider's parameters.
    */
-  async handleCallback(provider: string, params: { code?: string; state?: string; error?: string; errorDescription?: string }, bindingFor: (cookieName: string) => string | undefined): Promise<CallbackResult> {
+  async handleCallback(provider: string, params: { code?: string; state?: string; error?: string; errorDescription?: string; adminConsent?: string }, bindingFor: (cookieName: string) => string | undefined): Promise<CallbackResult> {
     const state = params.state;
+    // An administrator's approval of the app, not a sign-in: nothing is exchanged, stored or recorded (anyone can open this address).
+    if (provider === 'microsoft' && state && isApprovalState(state)) return { outcome: !params.error && /^true$/i.test(params.adminConsent ?? '') ? 'admin_approved' : 'admin_declined', returnTo: APPROVAL_STATES[state] };
     if (!isProviderId(provider) || !state || state.length > 200) return this.handleCallbackOnce(provider, params, bindingFor);
     // One callback per state at a time (#672). A phone can deliver the same return twice at once (the in-app browser and the app link):
     // the first claims the single-use flow and exchanges the code; the second used to find the flow gone, answer `state_invalid` after
@@ -255,9 +260,9 @@ export class ConnectionFlowService {
     if (params.error) {
       const code = /^[a-z_]{1,40}$/.test(params.error) ? params.error : 'refused';
       await this.events.audit(flow.userId, CONNECTION_AUDIT.connectFailed, flow.connectionId ?? flow.id, { provider, reason: code });
-      // Told apart by the provider's adapter (Microsoft: the owner declined, or an administrator has to approve the app).
+      // Told apart by the provider's adapter (Microsoft: the owner declined, an administrator has to approve the app, or a rule of the organization).
       const kind = this.registry.get(provider)?.classifyAuthorizationError?.(code, params.errorDescription?.slice(0, 1000) ?? null) ?? null;
-      const outcome: CallbackOutcome = kind === 'admin_consent_required' ? 'admin_consent_required' : kind === 'denied' || code === 'access_denied' ? 'denied' : 'refused';
+      const outcome: CallbackOutcome = kind ?? (code === 'access_denied' ? 'denied' : 'refused');
       this.events.count(provider, outcome === 'denied' ? 'denied' : 'failed');
       return fail(outcome, back);
     }
@@ -271,8 +276,8 @@ export class ConnectionFlowService {
     try {
       tokens = await adapter.exchangeCode({ app, code: params.code, verifier });
     } catch (e) {
-      // The consent screen was passed but the organization requires an administrator's approval: not a failure of the owner's.
-      return this.failed(flow.userId, flow.id, provider, e instanceof OAuthClientError && e.oauthError === 'admin_consent_required' ? 'admin_consent_required' : 'exchange_failed', back, undefined, causeOf(e));
+      // The consent screen was passed but the organization requires an administrator's approval, or its rules refuse: not a failure of the owner's.
+      return this.failed(flow.userId, flow.id, provider, refusalOf(e) ?? 'exchange_failed', back, undefined, causeOf(e));
     }
 
     try {
