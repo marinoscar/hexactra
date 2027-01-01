@@ -25102,7 +25102,7 @@
         }
       },
       "post": {
-        "description": "Requires `confirmation: \"UPDATE\"`. Records a run and queues its preparation (optional backup, then a signed request to the host runner). Returns at once with the run and the links to poll; the update itself runs on the host and replaces the API container partway through, so poll `links.self` and `links.events`. `400` for a wrong confirmation, a bad ref or version; `409` `SOFTWARE_UPDATE_ACTIVE`, `RUNNER_NOT_INSTALLED` or `NOT_CONFIGURED`.\n\n**Requires:** authentication, plus system role `admin` and permission `software_update:write`.",
+        "description": "Requires `confirmation: \"UPDATE\"`. Records a run and queues its preparation (optional backup, then a signed request to the host runner). Returns at once with the run and the links to poll; the update itself runs on the host and replaces the API container partway through, so poll `links.self` and `links.events`. `400` for a wrong confirmation, a bad ref or version, or `SOFTWARE_UPDATE_VERSION_NOT_NEWER` when `appVersion` is not above the deployed version and the one the latest check of that ref found (`details.floor`, `details.suggestedVersion`); `409` `SOFTWARE_UPDATE_ACTIVE`, `RUNNER_NOT_INSTALLED` or `NOT_CONFIGURED`.\n\n**Requires:** authentication, plus system role `admin` and permission `software_update:write`.",
         "operationId": "softwareUpdate_startRun",
         "parameters": [],
         "requestBody": {
@@ -25135,7 +25135,7 @@
             }
           },
           "400": {
-            "description": "Wrong confirmation, bad ref or version, or both appVersion and noVersionBump",
+            "description": "Wrong confirmation, bad ref or version, both appVersion and noVersionBump, or SOFTWARE_UPDATE_VERSION_NOT_NEWER",
             "content": {
               "application/json": {
                 "schema": {
@@ -25210,9 +25210,19 @@
     },
     "/api/admin/software-update/check": {
       "post": {
-        "description": "Writes a signed `check` request for the host runner (git fetch, commits behind, latest tags). Returns at once; read the result from `lastCheck` of `GET /`.\n\n**Requires:** authentication, plus system role `admin` and permission `software_update:write`.",
+        "description": "Writes a signed `check` request for the host runner (git fetch, commits behind, latest tags, the version a new release must be above). The body is optional: `ref` checks a ref other than the deployed one. Returns at once; read the result from `lastCheck` of `GET /`.\n\n**Requires:** authentication, plus system role `admin` and permission `software_update:write`.",
         "operationId": "softwareUpdate_startCheck",
         "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoftwareUpdateCheckRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "The check was requested",
@@ -25228,6 +25238,16 @@
                       "$ref": "#/components/schemas/SoftwareUpdateCheckStartedDto"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad ref or an unknown key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
                 }
               }
             }
@@ -62036,6 +62056,7 @@
               "WEBHOOK_EVENT_NOT_PERMITTED",
               "WEBHOOK_LIMIT_REACHED",
               "SOFTWARE_UPDATE_ACTIVE",
+              "SOFTWARE_UPDATE_VERSION_NOT_NEWER",
               "NOT_CONFIGURED",
               "RUNNER_NOT_INSTALLED",
               "SOFTWARE_UPDATE_RUN_NOT_FOUND",
@@ -91237,6 +91258,9 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "version": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -91247,6 +91271,9 @@
                 ]
               },
               "suggestedVersion": {
+                "type": "string"
+              },
+              "versionFloor": {
                 "type": "string"
               }
             },
@@ -91820,6 +91847,17 @@
           "runId"
         ]
       },
+      "SoftwareUpdateCheckRequestDto": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "pattern": "^(?!-)(?!.*\\.\\.)[A-Za-z0-9._\\/-]{1,200}$"
+          }
+        },
+        "default": {},
+        "additionalProperties": false
+      },
       "SoftwareUpdateStartedDto": {
         "type": "object",
         "properties": {
@@ -92078,8 +92116,7 @@
             "pattern": "^(?!-)(?!.*\\.\\.)[A-Za-z0-9._\\/-]{1,200}$"
           },
           "appVersion": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+            "type": "string"
           },
           "noVersionBump": {
             "type": "boolean"

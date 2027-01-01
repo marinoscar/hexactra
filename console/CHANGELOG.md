@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A wrong release version is refused as you enter it** (#1650, console 1.284.0; platform `0.1.0-next.48`, marinoscar/EnterpriseAppBase#1260), in the CLI and on **Administration → Software update**. Before, the update started and failed later.
+  - **The right number is offered**, above both the version in the code to deploy and the one the server runs.
+  - **Left empty**, a feature raises the minor number and anything else the patch number. The major number changes only when you type it.
+  - The `@marinoscar/vault-*` packages move to `0.1.0-next.11`, which accept this platform version.
 - **Microsoft accounts for a company on Entra ID (Azure AD)** (#1638, E39.14, console 1.281.0), set up on **Administration → Google and Microsoft apps**:
   - **One organization**: type the company's domain or tenant ID; accounts of any other organization are refused.
   - **A certificate instead of a client secret**: generate, download, upload in Entra, start using it. Diagnostics warns 30 days before it expires.

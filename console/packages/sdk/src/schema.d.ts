@@ -4925,7 +4925,7 @@ export interface paths {
         put?: never;
         /**
          * Start a software update (Admin)
-         * @description Requires `confirmation: "UPDATE"`. Records a run and queues its preparation (optional backup, then a signed request to the host runner). Returns at once with the run and the links to poll; the update itself runs on the host and replaces the API container partway through, so poll `links.self` and `links.events`. `400` for a wrong confirmation, a bad ref or version; `409` `SOFTWARE_UPDATE_ACTIVE`, `RUNNER_NOT_INSTALLED` or `NOT_CONFIGURED`.
+         * @description Requires `confirmation: "UPDATE"`. Records a run and queues its preparation (optional backup, then a signed request to the host runner). Returns at once with the run and the links to poll; the update itself runs on the host and replaces the API container partway through, so poll `links.self` and `links.events`. `400` for a wrong confirmation, a bad ref or version, or `SOFTWARE_UPDATE_VERSION_NOT_NEWER` when `appVersion` is not above the deployed version and the one the latest check of that ref found (`details.floor`, `details.suggestedVersion`); `409` `SOFTWARE_UPDATE_ACTIVE`, `RUNNER_NOT_INSTALLED` or `NOT_CONFIGURED`.
          *
          *     **Requires:** authentication, plus system role `admin` and permission `software_update:write`.
          */
@@ -4947,7 +4947,7 @@ export interface paths {
         put?: never;
         /**
          * Check for updates (Admin)
-         * @description Writes a signed `check` request for the host runner (git fetch, commits behind, latest tags). Returns at once; read the result from `lastCheck` of `GET /`.
+         * @description Writes a signed `check` request for the host runner (git fetch, commits behind, latest tags, the version a new release must be above). The body is optional: `ref` checks a ref other than the deployed one. Returns at once; read the result from `lastCheck` of `GET /`.
          *
          *     **Requires:** authentication, plus system role `admin` and permission `software_update:write`.
          */
@@ -12471,6 +12471,7 @@ export interface components {
              * @example WEBHOOK_EVENT_NOT_PERMITTED
              * @example WEBHOOK_LIMIT_REACHED
              * @example SOFTWARE_UPDATE_ACTIVE
+             * @example SOFTWARE_UPDATE_VERSION_NOT_NEWER
              * @example NOT_CONFIGURED
              * @example RUNNER_NOT_INSTALLED
              * @example SOFTWARE_UPDATE_RUN_NOT_FOUND
@@ -19217,8 +19218,10 @@ export interface components {
                     sha: string;
                     commitsBehind: number;
                     latestTags: string[];
+                    version?: string;
                 };
                 suggestedVersion?: string;
+                versionFloor?: string;
             };
             activeRun?: {
                 /** Format: uuid */
@@ -19375,6 +19378,10 @@ export interface components {
         SoftwareUpdateCheckStartedDto: {
             /** Format: uuid */
             runId: string;
+        };
+        /** @default {} */
+        SoftwareUpdateCheckRequestDto: {
+            ref?: string;
         };
         SoftwareUpdateStartedDto: {
             run: {
@@ -50661,7 +50668,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Wrong confirmation, bad ref or version, or both appVersion and noVersionBump */
+            /** @description Wrong confirmation, bad ref or version, both appVersion and noVersionBump, or SOFTWARE_UPDATE_VERSION_NOT_NEWER */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -50715,7 +50722,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SoftwareUpdateCheckRequestDto"];
+            };
+        };
         responses: {
             /** @description The check was requested */
             202: {
@@ -50726,6 +50737,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["SoftwareUpdateCheckStartedDto"];
                     };
+                };
+            };
+            /** @description A bad ref or an unknown key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
                 };
             };
             /** @description Unauthorized - Invalid or missing token */
