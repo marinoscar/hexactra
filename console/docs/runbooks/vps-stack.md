@@ -95,7 +95,7 @@ node apps/cli/dist/cli.js deploy update --lessons
 
 `deploy status`, `deploy about`, `deploy certs` and `deploy list` inspect the deployment.
 
-**Version bumps.** By default `install` and `update` bump the console's patch version, commit it, and push the commit to the deployed branch. The bumped files are `console/apps/*/package.json`, `console/packages/shared/package.json` and `console/package-lock.json`. If the server cannot push to that branch, for example because `main` accepts changes only through pull requests, add `--no-version-bump`. The version then comes from the commit you deploy.
+**Version bumps.** By default `install` and `update` raise the console's version, commit it, and push the commit to the deployed branch. An update raises the minor number when a commit since the last deploy is a `feat`, otherwise the patch number. The major number changes only when you type it. A version you type must be above both the one in the code to deploy and the one the server runs; the terminal screens check it as soon as you enter it and offer the right one. The Software update page does not check it yet: leave the version empty there. The bumped files are `console/apps/*/package.json`, `console/packages/shared/package.json` and `console/package-lock.json`. If the server cannot push to that branch, for example because `main` accepts changes only through pull requests, add `--no-version-bump`. The version then comes from the commit you deploy.
 
 ## 1. Configure
 
