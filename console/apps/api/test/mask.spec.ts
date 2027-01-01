@@ -23,6 +23,31 @@ import {
 import { CONSOLE_TOKEN_PREFIXES, REDACTED_TOKEN } from '../src/mcp/mcp.redact';
 import { maskSensitive, maskValue } from '../src/tasks/mask';
 
+/**
+ * How many times longer `fn` takes on `large` than on `small`, each timed as the best of its runs.
+ *
+ * The two sizes alternate, so a slow moment of the machine hits both instead of every run of one (#1653). At least 7 rounds run. While
+ * the growth is not below `limit`, more follow, up to 60: a linear function gets a quiet moment, a quadratic one stays at 16.
+ */
+function timeGrowth(fn: (input: string) => unknown, small: string, large: string, limit: number): number {
+  const time = (input: string): number => {
+    const t = process.hrtime.bigint();
+    fn(input);
+    return Number(process.hrtime.bigint() - t) / 1e6;
+  };
+  fn(small); // warm up
+  let bestSmall = Infinity;
+  let bestLarge = Infinity;
+  let growth = Infinity;
+  for (let round = 1; round <= 60; round++) {
+    bestSmall = Math.min(bestSmall, time(small));
+    bestLarge = Math.min(bestLarge, time(large));
+    growth = bestLarge / Math.max(bestSmall, 0.01);
+    if (round >= 7 && growth < limit) break;
+  }
+  return growth;
+}
+
 const DOC = join(__dirname, '..', '..', '..', 'docs', 'runs.md');
 const START = '<!-- masked-patterns:start -->';
 const END = '<!-- masked-patterns:end -->';
@@ -270,8 +295,7 @@ describe('sensitive patterns (#538)', () => {
   });
 
   // The bound is on the growth, not on the clock (#1313): a fixed "under 50 ms" failed on a busy CI runner although masking was linear.
-  // Four times the input must take far less than sixteen times the time (what a quadratic, backtracking pattern takes); each size is timed
-  // as the best of several runs, so a pause of the machine or the collector does not count.
+  // Four times the input must take far less than sixteen times the time (what a quadratic, backtracking pattern takes). `timeGrowth` says how it is timed.
   it('masks in linear time: four times the input takes about four times as long, never the sixteen of a quadratic pattern, also on hostile input', () => {
     const sample = 'Paid 4242 4242 4242 4242 to GB82 WEST 1234 5698 7654 32, routing 021000021 account 12345678, mail olivia@example.test, call (555) 123-4567, see https://x.test/a?t=1 2026-11-18 $1,234.00 #peerpayHome ';
     const inputs: [string, (n: number) => string][] = [
@@ -288,25 +312,26 @@ describe('sensitive patterns (#538)', () => {
       ['GB82 ', (n) => 'GB82 '.repeat(n / 5)],
       ['Bearer ', (n) => 'Bearer '.repeat(Math.floor(n / 7))],
     ];
-    const best = (input: string): number => {
-      let min = Infinity;
-      for (let i = 0; i < 7; i++) {
-        const t = process.hrtime.bigint();
-        maskSensitive(input);
-        min = Math.min(min, Number(process.hrtime.bigint() - t) / 1e6);
-      }
-      return min;
-    };
     // 100k against 400k characters: a pass takes milliseconds, so a runner's scheduling or GC noise cannot pass for
     // growth (at 25k a pass took ~0.2 ms and one pause failed CI). Linear is ~4, quadratic 16; the bar stays at 8.
     for (const [name, make] of inputs) {
       const small = make(100_000);
       const large = make(400_000);
       expect(large.length).toBeGreaterThanOrEqual(3.9 * small.length);
-      maskSensitive(small); // warm up
-      const growth = best(large) / Math.max(best(small), 0.01);
+      const growth = timeGrowth(maskSensitive, small, large, 8);
       expect([name, growth < 8]).toEqual([name, true]);
     }
+  });
+
+  it('the timing tells a quadratic function from a linear one', () => {
+    let sink = 0;
+    const spin = (steps: number) => {
+      for (let i = 0; i < steps; i++) sink = (sink + i) | 0;
+    };
+    const small = 'x'.repeat(1_000);
+    const large = 'x'.repeat(4_000);
+    expect(timeGrowth((s) => spin(s.length * 1_000), small, large, 8)).toBeLessThan(8);
+    expect(timeGrowth((s) => spin(s.length * s.length), small, large, 8)).toBeGreaterThanOrEqual(8);
   });
 });
 
